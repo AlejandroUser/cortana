@@ -1,0 +1,19 @@
+filters:
+  or:
+    - file.inFolder("Materias")
+    - file.inFolder("Resultados")
+views:
+  - type: table
+    name: Materias
+    filters: file.inFolder("Materias")
+    order:
+      - file.name
+      - materia_inicial
+  - type: table
+    name: Resultados
+    filters: file.inFolder("Resultados")
+    order:
+      - file.name
+      - origen
+      - estado
+      - file.mtime

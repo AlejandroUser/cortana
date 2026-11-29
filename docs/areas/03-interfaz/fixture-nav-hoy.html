@@ -1,0 +1,642 @@
+<!doctype html>
+<html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="cortana-token" content="__TOKEN__"><title>Cortana · Espacio personal</title><style>:root{font-family:Segoe UI,Arial,sans-serif;color:#e9eef4;background:#0b111b;color-scheme:dark;--muted:#95a6ba;--line:#253449;--accent:#8ae0ce}*{box-sizing:border-box}body{margin:0}.shell{max-width:1440px;margin:auto;padding:0 42px}header{height:88px;display:flex;align-items:center;justify-content:space-between;border-bottom:1px solid var(--line)}.brand{color:var(--accent);font-size:30px;text-decoration:none;font-weight:650}.brand span{font-size:14px;letter-spacing:5px;margin-left:4px;color:#e9eef4}.pill{font-size:12px;padding:8px 12px;border:1px solid var(--line);border-radius:30px;color:var(--muted)}.pill.ready{color:var(--accent)}main{display:grid;grid-template-columns:minmax(0,1fr) 350px;gap:64px}.conversation{padding:52px 0 24px;min-width:0}.eyebrow{color:var(--accent);font-size:11px;letter-spacing:2px}h1{font-size:clamp(32px,4vw,52px);line-height:1.12;letter-spacing:-1.8px;font-weight:500;margin:18px 0}.intro>p,.muted{color:var(--muted);font-size:14px;line-height:1.65}#messages{min-height:140px;max-height:47vh;overflow:auto;padding-right:8px;margin:32px 0 24px}.message{white-space:pre-wrap;line-height:1.7;font-size:15px;padding:16px 18px;margin:12px 0;border-radius:14px;background:#121d2b;border:1px solid #1b2b3d}.message.user{background:#17332f;border-color:#24544a;margin-left:32px}.message.error,.error{color:#ffb3ad}.message.assistant{margin-right:20px}textarea,input,select{font:inherit;background:#0e1825;color:#e9eef4;border:1px solid #34475e;border-radius:8px;width:100%;padding:12px;outline:none}textarea:focus,input:focus,select:focus{border-color:var(--accent)}textarea{resize:vertical;line-height:1.5}#chat{border:1px solid #3c5369;border-radius:14px;padding:10px;background:#101c2a}#chat textarea{border:0;background:transparent;min-height:70px}.composer-footer{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:4px}.composer-footer span{font-size:11px;color:var(--muted)}button{font:inherit;font-size:13px;cursor:pointer;border:0;border-radius:7px;padding:11px 16px;background:var(--accent);color:#0b2520;font-weight:600}button:disabled{opacity:.5;cursor:wait}button:hover{filter:brightness(1.1)}button:focus-visible,a:focus-visible{outline:2px solid var(--accent);outline-offset:4px}.text-button{background:transparent;color:var(--muted);font-size:12px;padding-left:0}aside{border-left:1px solid var(--line);padding:52px 0 30px 30px}.section-title{display:flex;align-items:center;justify-content:space-between}.section-title h2{font-size:18px;font-weight:500;margin:0}.section-title span{font-size:12px;color:var(--accent)}label{display:block;font-size:12px;color:#b7c5d5;margin:15px 0 7px}.fields{display:grid;grid-template-columns:1fr 1fr;gap:10px}.fields input,.fields select{font-size:12px;padding:10px}.secondary{margin-top:16px;background:#20384a;color:#c4e7ed;width:100%}.memory{padding:15px 0;border-bottom:1px solid var(--line)}.memory small{color:var(--muted);font-size:11px}.memory p{font-size:13px;line-height:1.6;white-space:pre-wrap;overflow-wrap:anywhere}.actions{display:flex;gap:16px}.actions button{background:none;color:var(--accent);padding:2px 0;font-size:11px}.actions button:last-child{color:#d8aaa8}.footnote,.empty{font-size:12px;color:var(--muted);line-height:1.7;margin-top:24px}#notice{font-size:12px;line-height:1.5;color:var(--accent)}#notice.error{color:#ffb3ad}footer{padding:22px 0;border-top:1px solid var(--line);font-size:11px;color:var(--muted)}.sr{position:absolute;clip:rect(0,0,0,0);width:1px;height:1px;overflow:hidden}@media(max-width:900px){.shell{padding:0 20px}main{grid-template-columns:1fr;gap:0}.conversation{padding-top:32px}aside{border-left:0;border-top:1px solid var(--line);padding:28px 0}#messages{max-height:50vh}.intro h1{font-size:38px}header{height:72px}.composer-footer span{max-width:170px}}
+</style><style>.message.assistant{white-space:normal;overflow-wrap:anywhere}
+.message p{margin:0 0 10px}.message p:last-child{margin-bottom:0}
+.message h3{font-size:15px;line-height:1.5;margin:16px 0 9px;color:#b9efe3}
+.message h3:first-child{margin-top:0}.message ul,.message ol{padding-left:22px;margin:8px 0 12px}
+.message li{margin:7px 0}.message pre{white-space:pre-wrap;background:#08111b;padding:12px;overflow:auto;border-radius:7px;font-size:12px}
+.message code{font-family:Consolas,monospace;color:#b9efe3}.message hr{border:0;border-top:1px solid #2c4055;margin:15px 0}
+.message .cutoff{color:#f0c58e;font-size:12px;margin-top:14px}.message button{font-size:12px;padding:8px 12px}
+.sources{display:block;margin-top:12px;color:#95a6ba;font-size:11px}
+#blue-panel button{margin:.25rem .35rem .25rem 0}
+#blue-panel summary{cursor:pointer;margin:.6rem 0}
+#blue-panel h3,#blue-panel details p{overflow-wrap:anywhere}
+
+#agenda-panel {border-bottom:1px solid #444;padding-bottom:1.5rem;margin-bottom:1.5rem} #agenda-panel input,#agenda-panel textarea,#agenda-panel select {width:100%;box-sizing:border-box} #agenda-panel input[type=checkbox]{width:auto} #agenda-panel button,#agenda-panel a{margin:0.3rem 0.4rem 0.3rem 0} #agenda-panel textarea{min-height:5rem}
+</style><style>:root{--background:#080d16;--surface:#111b2a;--surface-raised:#1c2a3d;--text-primary:#edf4ff;--text-secondary:#a9b9ce;--success:#73e4b6;--warning:#f4be69;--danger:#ff7b88;--control-border:#63788f;--space-1:4px;--space-2:8px;--space-3:12px;--space-4:16px;--space-6:24px;--space-8:32px;--radius-control:8px;--radius-panel:12px}
+:root{--accent:#9de7e8;--line:#2c343c;--muted:#acb4bc;color:var(--text-primary);background:var(--background);color-scheme:dark;font-family:'Segoe UI',Arial,sans-serif}body{background:radial-gradient(ellipse at 90% 10%,#16323444,transparent 45%),var(--background)}.shell{max-width:1660px;padding:0 38px}header{height:90px}.brand{color:var(--accent)}.brand span{color:var(--text-primary)}.header-context{font-size:10px;letter-spacing:2px;color:var(--muted);display:flex;gap:24px;align-items:center}.header-context span{letter-spacing:0;border:1px solid var(--line);padding:6px 10px;border-radius:6px}.workspace-layout{display:grid;grid-template-columns:196px minmax(0,1fr);gap:44px}.workspace-nav{padding:36px 22px 20px 0;border-right:1px solid var(--line)}.nav-label{font-size:9px;letter-spacing:2px;color:var(--muted);margin-bottom:22px}.workspace-nav>button{display:flex;gap:14px;width:100%;text-align:left;background:transparent;color:#c2c7cb;font-weight:400;margin:5px 0;padding:14px 12px;border:1px solid transparent;min-height:46px}.workspace-nav>button span{color:#7e8d93;font-size:10px}.workspace-nav>button[aria-current=page]{background:#213033;border-color:#35565a;color:#c3f5f5}.nav-note{margin-top:100px;padding:20px 10px;color:#c5d4d5;line-height:1.6}.nav-note small{font-size:11px;color:var(--muted)}.orb-small{display:block;width:18px;height:18px;border:1px solid #9de7e8;border-radius:50%;box-shadow:0 0 16px #9de7e833}main{display:block;min-width:0;min-height:calc(100vh - 154px)}.workspace-view{padding:40px 0 50px;max-width:1100px;margin:auto}.workspace-view[hidden]{display:none!important}.intro{margin-bottom:30px}.intro h1{font-size:clamp(30px,3.6vw,48px);letter-spacing:-1.6px;line-height:1.15}.eyebrow{font-size:10px;letter-spacing:2px;color:var(--accent)}.hero{display:grid;grid-template-columns:1fr 240px;gap:30px;align-items:center;padding:12px 0 32px}.hero h1{font-size:clamp(36px,4.2vw,60px);font-weight:400}.hero p{line-height:1.8;margin-bottom:24px}.hero button{margin:0 10px 8px 0}.identity-orb{width:210px;height:210px;border:1px solid #48666b;border-radius:50%;display:flex;flex-direction:column;align-items:center;justify-content:center;position:relative;background:radial-gradient(circle at 40% 30%,#36606455,#10242655 60%,#0c161a);box-shadow:inset 0 0 40px #7ed7df10,0 0 60px #9de7e80a}.identity-orb:before{content:'';position:absolute;inset:17px;border-radius:50%;border:1px solid #60858a44}.identity-orb span{font-size:76px;font-weight:200;color:#bceff0}.identity-orb small{font-size:8px;letter-spacing:2px;color:#91b8bc}.overview-grid{display:grid;grid-template-columns:1fr 1fr 1.15fr;gap:16px;margin-bottom:38px}.overview-card{border:1px solid var(--line);background:var(--surface);border-radius:14px;padding:22px;min-height:154px}.overview-card strong{display:block;font-size:42px;font-weight:300;margin-top:10px}.overview-card h2{font-size:19px;line-height:1.4;font-weight:400;margin:18px 0 8px}.overview-card p{font-size:12px;line-height:1.6;color:var(--muted);margin:3px 0}.accent-card{background:#1a2b2d;border-color:#355257}.upcoming{border-top:1px solid var(--line);padding-top:25px}.upcoming .section-title h2{font-size:21px}.upcoming-row{display:grid;grid-template-columns:160px 1fr auto;gap:20px;align-items:center;border-bottom:1px solid var(--line);padding:20px 0}.upcoming-row h3{font-size:15px;font-weight:500;margin:0 0 6px;overflow-wrap:anywhere}.upcoming-row p,.date-block{font-size:12px;color:var(--muted);margin:0}.date-block{color:#b5d9db;font-variant-numeric:tabular-nums}button{min-height:40px;background:var(--accent);color:#10282c;border-radius:8px}.quiet-button{background:var(--surface-raised);color:var(--text-primary);border:1px solid #3a494f}.workspace-view a{color:var(--accent)}#view-agenda,#view-memoria{max-width:850px}#view-seguridad section{border:1px solid var(--line);padding:24px;border-radius:14px;margin-bottom:24px}#agenda-panel{border-bottom:0;margin:0}#agenda-panel>h2{font-size:20px}#agenda-panel>p{color:var(--muted);font-size:13px;line-height:1.65}.agenda-editor{background:var(--surface);border:1px solid var(--line);padding:18px 24px;border-radius:12px;margin:24px 0}.agenda-editor summary{cursor:pointer;color:var(--accent);font-size:14px;padding:6px 0}.agenda-editor form{max-width:660px}.memory{border:1px solid var(--line);padding:20px;margin:16px 0;border-radius:12px;background:var(--surface)}.memory h3{font-size:17px;font-weight:500}.memory button{background:#27383c;color:#b9e4e6}.memory button:last-child{background:#30292a;color:#e0bcbb}.memory a{display:inline-block;padding:8px 0}textarea,input,select{background:var(--background);border-color:var(--control-border);color:var(--text-primary)}textarea:focus,input:focus,select:focus{outline:2px solid #9de7e866;outline-offset:2px}#view-memoria #remember{max-width:650px}#view-chat .intro h1{font-size:36px}#messages{max-height:48vh;margin-top:18px}.message{background:var(--surface);border-color:#303d44}.message.user{background:#203a3d;border-color:#365b5e}#chat{background:#1a2428;border-color:#4a6068}footer{display:flex;justify-content:space-between;gap:12px;line-height:1.6}.skip-link{position:absolute;top:-80px;left:20px;z-index:10;background:var(--accent);color:#10282c;padding:12px}.skip-link:focus{top:10px}.section-title{gap:14px}#workspace-main:focus{outline:none}@media(max-width:1100px){.shell{padding:0 24px}.workspace-layout{grid-template-columns:165px 1fr;gap:28px}.hero{grid-template-columns:1fr 150px}.identity-orb{width:145px;height:145px}.identity-orb span{font-size:52px}.overview-grid{grid-template-columns:1fr 1fr}.accent-card{grid-column:1/-1;min-height:auto}.header-context{display:none}.upcoming-row{grid-template-columns:1fr auto}.date-block{grid-column:1/-1}}@media(max-width:700px){.shell{padding:0 18px}header{height:76px}.brand span{font-size:11px}.pill{font-size:10px;max-width:165px}.workspace-layout{display:block}.workspace-nav{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;padding:12px 0;border-right:0;border-bottom:1px solid var(--line)}.workspace-nav>button{justify-content:center;align-items:center;text-align:center;min-width:0;min-height:44px;margin:0;padding:8px 3px;font-size:clamp(.75rem,3.4vw,.875rem);overflow-wrap:anywhere}.workspace-nav>button:focus-visible{outline:2px solid var(--accent);outline-offset:2px}.workspace-nav>button span,.nav-label,.nav-note{display:none}.workspace-view{padding-top:28px}.hero{grid-template-columns:1fr;gap:0;padding-top:0}.identity-orb{display:none}.hero h1{font-size:41px}.overview-grid{grid-template-columns:1fr;gap:12px}.overview-card{min-height:auto;padding:20px}.overview-card strong{font-size:32px}.accent-card{grid-column:auto}.upcoming-row{grid-template-columns:1fr}.upcoming-row button{justify-self:start}.agenda-editor{padding:15px}.fields{grid-template-columns:1fr}footer{flex-direction:column}.message.assistant{margin-right:0}.message.user{margin-left:12px}.intro h1{font-size:34px}}@media(prefers-reduced-motion:reduce){*{scroll-behavior:auto!important;animation:none!important;transition:none!important}}
+
+:root{--accent:#59d8f4;--muted:var(--text-secondary);--line:#34445a} .header-actions{display:flex;align-items:center;gap:8px} .header-actions button{font-size:12px} kbd{font:11px Consolas,monospace;padding:3px 5px;border:1px solid var(--control-border);border-radius:4px;margin-left:6px} button,input,select,textarea{border-radius:var(--radius-control)}button{transition:background-color 150ms,border-color 150ms}button:focus-visible,a:focus-visible,summary:focus-visible,input:focus-visible{outline:2px solid var(--accent);outline-offset:4px}.error,.message.error,#notice.error{color:var(--danger)}.pill.ready{color:var(--success)}.workspace-nav>button[aria-current=page]{border-left:3px solid var(--accent)} .header-context{gap:8px;font-size:9px}dialog{color:var(--text-primary);background:var(--surface);border:1px solid var(--control-border);border-radius:var(--radius-panel);padding:var(--space-6);width:min(620px,calc(100vw - 32px));max-height:85vh;overflow:auto;box-shadow:0 24px 90px #0008}dialog::backdrop{background:#030711bb;backdrop-filter:blur(5px)}dialog h2{font-weight:500;font-size:23px}dialog p{line-height:1.7;font-size:14px}#command-results{display:grid;gap:8px}#command-results button{text-align:left;display:flex;flex-direction:column;gap:6px;background:var(--surface-raised);color:var(--text-primary);padding:16px;border:1px solid transparent;min-height:62px}#command-results button:focus,#command-results button:hover{border-color:var(--accent)}#command-results strong{font-size:15px;font-weight:500}#command-results span{font-size:12px;color:var(--text-secondary)}#activity-detail-content h3{overflow-wrap:anywhere;font-size:22px;font-weight:500}#activity-detail-content .detail-note{padding:14px;background:var(--surface-raised);border-left:3px solid var(--accent);border-radius:4px}.high-contrast{--background:#000;--surface:#090e15;--surface-raised:#142235;--text-primary:#fff;--text-secondary:#d9e6f7;--muted:#d9e6f7;--line:#839bb6;--control-border:#a6c4e5}.high-contrast .workspace-nav>button,.high-contrast .workspace-nav>button span{color:#edf4ff}.high-contrast .overview-card,.high-contrast .memory,.high-contrast .agenda-editor{border-color:var(--control-border)}@media(max-width:1100px){.header-context{display:none}}@media(max-width:700px){header{height:auto;min-height:100px;flex-wrap:wrap;padding:14px 0;gap:12px}.header-actions{flex-wrap:wrap;gap:6px}.header-actions button{padding:9px 10px}.header-actions kbd{display:none}.header-actions .pill{max-width:none}.workspace-nav{margin-top:0}dialog{padding:18px}dialog .section-title{align-items:flex-start}#activity-detail .section-title h2{font-size:20px}}
+
+#study-panel>section>p,#study-panel section>p{color:var(--muted);font-size:13px;line-height:1.7;overflow-wrap:anywhere}#study-panel details,#study-panel form{padding:20px;border:1px solid var(--line);border-radius:12px;margin:20px 0;background:var(--surface)}#study-panel summary{cursor:pointer;color:var(--accent)}#study-panel button,#study-panel a{margin:8px 10px 8px 0}#study-panel textarea{min-height:100px}#study-panel .memory p{overflow-wrap:anywhere}#study-panel>section>div{margin-top:16px}#study-panel a{display:inline-block;color:var(--accent)}
+
+#view-hoy .today-intro { margin-bottom: 20px; }
+#view-hoy .today-intro p { margin: 0 0 6px; }
+#view-hoy .today-intro h1 { margin: 0; }
+#view-hoy .upcoming { margin-bottom: 18px; padding: 16px 0; }
+#view-hoy #today-study:not([hidden]) {
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-inline-start: 4px solid var(--accent);
+  border-radius: 10px;
+  padding: clamp(14px, 3vw, 22px);
+}
+#view-hoy #today-briefing-text, #view-hoy #today-study-content { overflow-wrap: anywhere; }
+#view-hoy audio { max-width: 100%; }
+#view-hoy button, #view-hoy summary {
+  min-height: 44px;
+}
+#view-hoy summary { align-content: center; }
+#view-hoy :is(button, summary, a, select):focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 3px;
+}
+#view-hoy .today-account-status {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 24px;
+  padding-top: 12px;
+  border-top: 1px solid var(--line);
+  color: var(--muted);
+}
+#view-hoy .today-account-status p { margin: 0; }
+
+#view-hoy .today-study-primary {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  padding: 0 16px;
+  border-radius: 8px;
+  background: var(--accent);
+  color: #10282c;
+  font-weight: 600;
+  text-decoration: none;
+}
+#view-hoy .today-study-primary:hover { text-decoration: underline; }
+#view-hoy #today-study-content button {
+  margin: 0 8px 8px 0;
+  background: var(--surface-raised);
+  color: var(--text-primary);
+  border: 1px solid var(--control-border);
+}
+@media (min-width: 1000px) {
+  #view-hoy:has(#today-study:not([hidden])) {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, .85fr);
+    column-gap: 24px;
+    align-items: start;
+  }
+  #view-hoy .today-intro, #view-hoy .today-account-status { grid-column: 1 / -1; }
+  #view-hoy #today-study:not([hidden]) { grid-row: span 2; }
+  #view-hoy:has(#today-study:not([hidden])) #today-briefing { grid-column: 2; }
+}
+
+.brand {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 44px;
+}
+.brand span {
+  margin: 0;
+  font: 600 clamp(1.35rem, 3vw, 1.75rem) Georgia, serif;
+  letter-spacing: .01em;
+}
+.brand-portrait {
+  width: 38px;
+  height: 38px;
+  flex: none;
+  box-sizing: content-box;
+  padding: 4px;
+  border: 1px solid currentColor;
+  border-radius: 50%;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.6;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .brand-portrait path {
+    stroke-dasharray: 1;
+    animation: cortana-portrait-ink 900ms ease-out both;
+  }
+  .brand-portrait path:nth-child(2) { animation-delay: 100ms; }
+  .brand-portrait path:nth-child(3) { animation-delay: 200ms; }
+  @keyframes cortana-portrait-ink {
+    from { stroke-dashoffset: 1; }
+    to { stroke-dashoffset: 0; }
+  }
+}
+
+:root:has(body:not(.high-contrast)) {
+  --background: #fbf7ee;
+  --surface: #fffdf9;
+  --surface-raised: #f3e7db;
+  --text-primary: #2d231f;
+  --text-secondary: #6b564e;
+  --control-border: #9e796a;
+  --line: #ddc6b9;
+  --accent: #963c23;
+  --success: #266344;
+  --warning: #7a4d17;
+  --danger: #982c31;
+  color-scheme: light;
+}
+body:not(.high-contrast) {
+  background: var(--background);
+}
+body:not(.high-contrast) .workspace-nav > button {
+  color: var(--text-primary);
+  background: transparent;
+}
+body:not(.high-contrast) .workspace-nav > button span,
+body:not(.high-contrast) .nav-note,
+body:not(.high-contrast) #view-hoy .date-block {
+  color: var(--text-secondary);
+}
+body:not(.high-contrast) .workspace-nav > button[aria-current=page] {
+  color: var(--accent);
+  background: var(--surface-raised);
+  border-color: var(--line);
+  border-inline-start-color: var(--accent);
+}
+body:not(.high-contrast) .workspace-view :is(h1,h2,h3) {
+  font-family: Georgia, 'Times New Roman', serif;
+}
+body:not(.high-contrast) .today-study-primary,
+body:not(.high-contrast) .skip-link {
+  color: #fffdf9;
+}
+body:not(.high-contrast) .header-actions .quiet-button,
+body:not(.high-contrast) .workspace-nav > button:not([aria-current]):hover {
+  background: var(--surface-raised);
+  color: var(--text-primary);
+  border-color: var(--control-border);
+}
+
+body:not(.high-contrast) :where(button) {
+  color: var(--text-primary);
+  background: var(--surface-raised);
+  border: 1px solid var(--control-border);
+}
+body:not(.high-contrast) #today-briefing-play {
+  background: var(--accent);
+  color: var(--surface);
+}
+body:not(.high-contrast) :is(label, .sources, .date-block) { color: var(--text-secondary); }
+body:not(.high-contrast) :is(#chat, .message, .message.user, .message pre) {
+  background: var(--surface);
+  border-color: var(--line);
+}
+body:not(.high-contrast) :is(.message.user, .message pre) { background: var(--surface-raised); }
+body:not(.high-contrast) .message :is(h3, code) { color: var(--accent); }
+body:not(.high-contrast) .message .cutoff { color: var(--warning); }
+body:not(.high-contrast) .memory button {
+  background: var(--surface-raised);
+  color: var(--text-primary);
+}
+body:not(.high-contrast) .memory button:last-child { color: var(--danger); }
+body:not(.high-contrast) :is(textarea,input,select):focus { outline-color: var(--accent); }
+
+.briefing-news { margin-top: 18px; padding-top: 12px; border-top: 1px solid var(--line); }
+.briefing-news ul { padding-inline-start: 20px; }
+.briefing-news li { margin-block: 8px; overflow-wrap: anywhere; }
+
+#today-briefing-text { white-space: pre-line; }
+
+#view-hoy .capture-inbox {
+  grid-column: 1 / -1;
+  margin-bottom: 16px;
+  padding: 0 14px;
+  border: 1px solid var(--control-border);
+  border-radius: 10px;
+  background: var(--surface);
+}
+.capture-inbox summary { cursor: pointer; font-weight: 600; }
+.capture-inbox[open] { padding-bottom: 12px; }
+.capture-inbox :is(ul,p) { overflow-wrap: anywhere; }
+.capture-inbox :is(#capture-pending,#capture-items) { padding-inline-start: 20px; }
+.today-tools {
+  display: flex;
+  gap: .5rem;
+  flex-wrap: wrap;
+}
+.today-tools > * {
+  min-height: 44px;
+  display: inline-flex;
+  align-items: center;
+  gap: .45rem;
+}
+
+/* NAV-HOY-01: mismos nodos y formularios, navegación adaptativa. */
+#nav-more{display:none}
+.nav-more-items button{display:flex;gap:14px;width:100%;text-align:left;background:transparent;color:inherit;padding:14px 12px;min-height:46px;border:1px solid transparent}
+.nav-more-items button[aria-current=page]{border-color:var(--accent);background:var(--surface)}
+.today-secondary summary{cursor:pointer;min-height:44px;font-weight:600}
+.today-secondary .today-tools{margin-top:12px}
+@media(max-width:700px){
+ .workspace-nav{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));overflow:visible;gap:3px;position:relative}
+ .workspace-nav>.nav-label,.workspace-nav>.nav-note{display:none}
+ .workspace-nav>button,#nav-more{display:flex;justify-content:center;align-items:center;min-width:0;min-height:48px;padding:8px 2px;margin:0;font-size:11px;gap:0;white-space:normal;overflow-wrap:anywhere}
+ .workspace-nav>button span{display:none}
+ .nav-more-items{display:none;grid-column:1/-1;border:1px solid var(--line);border-radius:10px;padding:4px;background:var(--surface)}
+ .nav-more-items.is-open{display:grid;grid-template-columns:1fr 1fr}
+ .nav-more-items button{justify-content:center;min-width:0}
+ .shell{padding-inline:12px}.workspace-layout{min-width:0}#workspace-main{min-width:0}
+ #view-hoy{display:flex;flex-direction:column;gap:0}
+ #view-hoy .today-intro{order:0}
+ #view-hoy #today-study{order:1}
+ #view-hoy [aria-labelledby=today-agenda-title]{order:2}
+ #view-hoy .today-account-status{order:3}
+ #view-hoy #today-briefing{order:4}
+ #view-hoy .capture-inbox{order:5}
+ #view-hoy [aria-labelledby=humidity-title]{order:6}
+ #view-hoy .today-secondary{order:7}
+ .header-actions{max-width:100%}.upcoming-row{min-width:0;flex-wrap:wrap}
+}
+
+</style><!-- capture-inbox-script --></head>
+<body><a class="skip-link" href="#workspace-main">Ir al contenido</a><div class="shell"><header><a class="brand" href="/">
+  <svg class="brand-portrait" viewBox="0 0 48 48" aria-hidden="true" focusable="false">
+    <path pathLength="1" d="M12 35C9 28 9 18 14 11c5-8 20-8 24 2 3 7 1 14 4 21M13 26c2-1 4-4 5-10 4 5 10 6 16 7"/>
+    <path pathLength="1" d="M16 23c0 9 3 15 9 15 6 0 9-6 10-13M20 26h2m7 0h2m-8 6c2 1 4 1 6 0"/>
+    <path pathLength="1" d="M20 37v3c-5 1-8 3-10 6m20-9v3c5 1 9 3 11 6"/>
+  </svg>
+  <span>Cortana</span>
+</a><div class="header-context">TU CENTRO DE OPERACIONES <span>Ctrl + Alt + C</span></div><div class="header-actions"><button id="command-open" class="quiet-button" type="button" aria-haspopup="dialog">Comandos <kbd>Ctrl K</kbd></button><button id="contrast-toggle" class="quiet-button" type="button" aria-pressed="false">Contraste</button><span class="pill" id="status">Comprobando motor…</span></div></header>
+<div class="workspace-layout"><nav class="workspace-nav" aria-label="Espacios de Cortana"><p class="nav-label">ESPACIO PERSONAL</p><button type="button" data-view="hoy" aria-current="page"><span>01</span> Hoy</button><button type="button" data-view="agenda"><span>02</span> Agenda</button><button type="button" data-view="chat"><span>03</span> Conversación</button><button type="button" data-view="estudio"><span>06</span> Biblioteca</button><button type="button" id="nav-more" aria-expanded="false" aria-controls="nav-more-items">Más</button><div id="nav-more-items" class="nav-more-items"><button type="button" data-view="memoria"><span>04</span> Memoria</button><button type="button" data-view="seguridad"><span>05</span> Seguridad</button></div><div class="nav-note"><span class="orb-small"></span><p>Tu contexto.<br>Tu siguiente paso.</p><small>Datos locales. Acciones externas explícitas.</small></div></nav>
+<main id="workspace-main" tabindex="-1">
+<section id="view-hoy" class="workspace-view">
+  <div class="intro today-intro">
+    <p id="today-date" class="muted"></p>
+    <h1>Hoy</h1>
+  </div>
+  <details class="capture-inbox" data-capture-inbox hidden>
+    <summary>Capturar idea</summary>
+    <form id="capture-form">
+      <label for="capture-text">Tu idea</label>
+      <textarea id="capture-text" rows="3" required maxlength="1000"></textarea>
+      <button type="submit">Guardar en este dispositivo</button>
+    </form>
+    <p id="capture-status" role="status"></p>
+    <button id="capture-sync" type="button" class="quiet-button">Enviar pendientes</button>
+    <ul id="capture-pending" aria-label="Ideas pendientes de enviar"></ul>
+    <h3>Bandeja</h3>
+    <p id="capture-inbox-status" class="muted" role="status"></p>
+    <ul id="capture-items"></ul>
+  </details>
+  <details class="upcoming today-secondary"><summary id="today-tools-title">Herramientas de estudio</summary>
+    
+    <div class="today-tools">
+      <a class="quiet-button" href="https://notebooklm.google.com/" target="_blank" rel="noopener noreferrer"><span aria-hidden="true">▤</span> NotebookLM</a>
+      <a class="quiet-button" href="https://calendar.google.com/calendar/" target="_blank" rel="noopener noreferrer"><span aria-hidden="true">▦</span> Calendar</a>
+      <button type="button" class="quiet-button" data-study-tool="obsidian"><span aria-hidden="true">◆</span> Obsidian</button>
+    </div>
+  </details>
+  <section class="upcoming" aria-labelledby="humidity-title">
+    <div class="section-title"><h2 id="humidity-title">Humedad</h2><button type="button" class="quiet-button" id="humidity-refresh">Consultar</button></div>
+    <p id="humidity-status" role="status">Esperando una lectura del ESP32.</p>
+  </section>
+  <section class="upcoming" id="today-study" aria-labelledby="today-study-title" hidden>
+    <h2 id="today-study-title">Próxima sesión de estudio</h2>
+    <div id="today-study-content"></div>
+  </section>
+  <section class="upcoming" aria-labelledby="today-agenda-title">
+    <div class="section-title"><h2 id="today-agenda-title">Próximas actividades</h2><button type="button" id="today-refresh" class="quiet-button">Actualizar</button></div>
+    <p id="today-status" class="muted" role="status">Cargando actividades…</p>
+    <div id="today-items"></div>
+    <button type="button" data-open="agenda" class="text-button">Ver agenda completa</button>
+  </section>
+  <section class="upcoming" id="today-briefing" aria-labelledby="today-briefing-title">
+    <h2 id="today-briefing-title">Resumen del día</h2>
+    <p id="today-briefing-text">Cargando tu agenda…</p>
+    <button id="today-briefing-play" type="button" disabled>Escuchar mi día</button>
+    <audio id="today-briefing-audio" controls hidden aria-label="Audio de tu resumen diario"></audio>
+    <details id="today-voice-options"><summary>Elegir voz</summary><label for="today-briefing-voice">Voces locales en español</label><select id="today-briefing-voice"></select><p id="today-voice-help"></p></details>
+    <p id="today-briefing-status" role="status"></p>
+    <section class="briefing-news" aria-labelledby="briefing-news-title" data-briefing-news hidden>
+      <h3 id="briefing-news-title">Noticias del resumen</h3>
+      <button id="briefing-news-refresh" type="button" class="quiet-button">Actualizar noticias</button>
+      <p id="briefing-news-status" class="muted" role="status"></p>
+      <ul id="briefing-news-items"></ul>
+    </section>
+    <p class="muted">Reflexión inspirada en <a id="briefing-reflection-source" href="https://www.gutenberg.org/ebooks/2680" target="_blank" rel="noopener noreferrer">Marco Aurelio · Meditaciones</a>.</p>
+  </section>
+  <div class="today-account-status">
+    <p><strong id="today-count">—</strong> pendientes en la agenda local</p>
+    <p><strong>Google Calendar</strong> · <span id="today-google">Comprobando…</span></p>
+  </div>
+
+</section>
+<section id="view-chat" class="workspace-view conversation" hidden><div class="intro"><span class="eyebrow">CONVERSACIÓN · MOTOR LOCAL</span><h1>Un espacio para resolver.</h1><p>Escribe, organiza una idea o prepara tu próxima acción.</p></div>
+<p id="chat-status" class="sr" role="status" aria-atomic="true"></p>
+<div id="academic-panel" hidden>
+<label for="academic-mode">Ámbito de consulta</label><select id="academic-mode" data-academic-control><option value="general">General</option><option value="academic">Académico</option></select>
+<div class="fields"><div><label for="academic-subject">Materia</label><select id="academic-subject" data-academic-control></select></div><div><label for="academic-topic">Tema</label><select id="academic-topic" data-academic-control></select></div></div>
+<p id="academic-scope" class="muted">Consulta general</p><p id="academic-status" role="status" aria-atomic="true"></p>
+<button type="button" id="academic-reload" data-academic-control>Actualizar materias y temas</button>
+<details><summary>Crear materia o tema</summary>
+<form id="academic-create-subject"><label for="academic-name">Nombre de materia</label><input id="academic-name" maxlength="100" required data-academic-control><label for="academic-period">Período (opcional)</label><input id="academic-period" maxlength="100" data-academic-control><button type="submit" data-academic-control>Crear materia</button></form>
+<form id="academic-create-topic"><label for="academic-topic-name">Nombre de tema para la materia seleccionada</label><input id="academic-topic-name" maxlength="100" required data-academic-control><button type="submit" data-academic-control>Crear tema</button></form>
+</details><p class="muted">«Recuerda:» guarda sin clasificar. Asigna después el recuerdo a un tema mediante su tarjeta.</p>
+</div>
+<details id="circuit-help" hidden><summary>Calcular resistencias ideales</summary><p class="muted">Solo resistencias ideales DC: red íntegramente serie o paralelo. V en voltios, R en ohmios; decimal con punto y resistencias separadas por comas. No valida un montaje físico.</p><p><code>/circuito serie V=5 R=100,150</code></p><button id="circuit-series" type="button">Copiar serie al editor</button><p><code>/circuito paralelo V=12 R=100,200</code></p><button id="circuit-parallel" type="button">Copiar paralelo al editor</button><p class="muted">Copiar no envía el mensaje. Revisa el ejemplo y pulsa Enviar cuando quieras.</p></details>
+<div id="messages" aria-live="polite" aria-busy="false" aria-label="Conversación"><article class="message assistant">Aquí puedes conversar con el motor local. «Recuerda: llamar mañana» prepara una actividad para revisar en Agenda. Los envíos a Google requieren una acción explícita.</article></div>
+<form id="chat"><label class="sr" for="question">Tu mensaje</label><textarea id="question" rows="2" maxlength="6000" placeholder="¿Qué quieres resolver hoy?" required></textarea><div class="composer-footer"><span id="activity">Conversación temporal · sin historial en disco</span><button id="send" type="submit">Enviar ↗</button></div></form><button class="text-button" id="reset">Reiniciar conversación</button></section><section id="view-agenda" class="workspace-view" hidden><div class="intro"><span class="eyebrow">TIEMPO Y RECUERDOS</span><h1>Haz sitio a lo importante.</h1><p>Actividades, momentos y exámenes, con una fecha clara.</p></div><section id="agenda-panel" hidden aria-label="Agenda y momentos"></section></section><section id="view-memoria" class="workspace-view" hidden><div class="intro"><span class="eyebrow">CONTEXTO QUE PERMANECE</span><h1>Lo importante, a mano.</h1><p>Solo guardo lo que me pides. Puedes corregirlo u olvidarlo.</p></div><div class="section-title"><h2>Lo que recuerdo</h2><span id="count">0</span></div><p class="muted">Solo guardo lo que me pides. Puedes cambiarlo cuando quieras.</p>
+<form id="remember"><label for="memory">Nuevo recuerdo</label><textarea id="memory" rows="3" maxlength="2000" placeholder="Necesito practicar las leyes de Kirchhoff" required></textarea><div class="fields"><div><label for="category">Tipo</label><select id="category"><option value="academic">Estudio</option><option value="project">Proyecto</option><option value="profile">Preferencia</option><option value="routine">Rutina</option></select></div><div><label for="scope">Materia o proyecto</label><input id="scope" value="general" maxlength="100" required></div></div><button class="secondary" type="submit">Guardar recuerdo</button></form>
+<p id="notice" role="status"></p><div id="memories"></div>
+</section><section id="view-seguridad" class="workspace-view" hidden><div class="intro"><span class="eyebrow">OBSERVAR · COMPRENDER · VERIFICAR</span><h1>Seguridad con evidencia.</h1><p>Consulta la protección de este PC o abre los laboratorios de práctica.</p><button type="button" data-view="defender">Abrir Cortana Defender</button></div><section id="lab-panel" hidden aria-labelledby="lab-title"><h2 id="lab-title">Laboratorio local</h2><p class="muted">Ensayo de dos proyectos ficticios. Sin rutas, comandos ni análisis de tus archivos. Archivar solo retira de Principal: no borra informes.</p><button id="lab-start" type="button">Iniciar trabajo sintético</button> <button id="lab-refresh" type="button">Actualizar trabajos</button><label for="lab-filter">Vista de trabajos</label><select id="lab-filter"><option value="active">Principal</option><option value="archived">Archivados</option><option value="all">Todos</option></select><p id="lab-page"></p><button id="lab-prev" type="button">Anterior</button> <button id="lab-next" type="button">Siguiente</button><p id="lab-status" role="status" aria-atomic="true"></p><div id="lab-jobs"></div></section>
+<section id="blue-panel" hidden aria-label="Blue · eventos ficticios"></section>
+</section><section id="view-defender" class="workspace-view" hidden>
+<div class="intro"><h1>Cortana Defender</h1><p>Consulta el estado de protección que informa Windows en este PC.</p></div>
+<button type="button" id="defender-refresh">Revisar protección</button>
+<button class="quiet-button" type="button" data-view="seguridad">Volver a Seguridad</button>
+<p id="defender-status" role="status"></p>
+<ul id="defender-results"></ul>
+<p class="muted">Para ver el historial y las acciones tomadas, abre Seguridad de Windows.</p>
+</section><section id="view-estudio" class="workspace-view" hidden><div class="intro"><span class="eyebrow">DOCUMENTOS · FUENTES · PLANES</span><h1>Tu material, con contexto.</h1><p>Obsidian conserva la biblioteca local. Tú eliges qué compartir con NotebookLM y Gemini.</p></div><div id="study-panel"></div></section></main></div><footer><span>Cortana · Un paso claro cada vez.</span><span>Memoria local sin cifrado propio · No guardes contraseñas.</span></footer></div><dialog id="command-palette" aria-labelledby="command-title" aria-describedby="command-help"><div class="section-title"><h2 id="command-title">¿Qué quieres abrir?</h2><button id="command-close" type="button" class="quiet-button" aria-label="Cerrar comandos">Esc · Cerrar</button></div><p id="command-help" class="muted">Busca un espacio o abre una actividad. Estas acciones no ejecutan comandos del PC.</p><label for="command-search">Buscar acción</label><input id="command-search" type="search" autocomplete="off" placeholder="Agenda, memoria, conversación…"><p id="command-status" role="status" class="muted"></p><div id="command-results"></div></dialog>
+<dialog id="activity-detail" aria-labelledby="activity-detail-title"><div class="section-title"><h2 id="activity-detail-title">Detalle de actividad</h2><button id="activity-detail-close" class="quiet-button" type="button" aria-label="Cerrar detalle">Cerrar</button></div><div id="activity-detail-content" role="status"></div><button id="activity-detail-agenda" type="button">Abrir Agenda</button></dialog><script>window.fetch=async function(route){return {ok:true,json:async()=>route==='/api/agenda'?{items:[{id:'fixture',title:'Actividad ficticia para revisar',state:'open',whenLocal:'2026-11-21T09:00',whenUtc:'2026-11-21T14:00:00Z',notify:false}]}:route==='/api/google-calendar'?{authorized:false,calendarReady:false}:{available:false,items:[]}}};
+window.Workspace=(()=>{
+ const views=['hoy','agenda','chat','memoria','seguridad','defender','estudio'],$=s=>document.querySelector(s);
+ const detailDialog=$('#activity-detail');let detailVersion=0;
+ const more=$('#nav-more'),moreItems=$('#nav-more-items');
+ if(more&&moreItems){
+  more.onclick=()=>{const open=more.getAttribute('aria-expanded')!=='true';more.setAttribute('aria-expanded',String(open));moreItems.classList.toggle('is-open',open);};
+  moreItems.addEventListener('keydown',event=>{if(event.key==='Escape'){event.preventDefault();more.setAttribute('aria-expanded','false');moreItems.classList.remove('is-open');more.focus();}});
+  for(const button of moreItems.querySelectorAll('[data-view]'))button.addEventListener('click',()=>{more.setAttribute('aria-expanded','false');moreItems.classList.remove('is-open');});
+ }
+ detailDialog.addEventListener('close',()=>{detailVersion++;});$('#activity-detail-close').onclick=()=>detailDialog.close();$('#activity-detail-agenda').onclick=()=>{detailDialog.close();show('agenda');};
+ async function showDetail(id){const version=++detailVersion,content=$('#activity-detail-content');content.textContent='Cargando actividad local…';detailDialog.showModal();try{const {item}=await read('/api/agenda/'+id);if(version!==detailVersion||!detailDialog.open)return;content.replaceChildren();for(const [tag,text] of [['h3',item.title],['p','Fecha: '+item.whenLocal.replace('T',' ')+' · Bogotá'],['p',item.state==='done'?'Completada localmente':'Pendiente en la agenda local'],['p',item.notify?'Aviso local activado; depende de que Cortana esté abierta.':'Sin aviso local.'],['p','El detalle no confirma envío a Google ni recepción en Android. El envío se realiza explícitamente desde Agenda.']]){const n=document.createElement(tag);n.textContent=text;if(text.startsWith('El detalle'))n.className='detail-note';content.append(n);}}catch{if(version===detailVersion&&detailDialog.open)content.textContent='No se pudo cargar la actividad. Puede haber cambiado o eliminado. Actualiza Hoy antes de volver a abrirla.';}}
+ const contrast=$('#contrast-toggle');function applyContrast(value){document.body.classList.toggle('high-contrast',value);contrast.setAttribute('aria-pressed',String(value));}
+ try{applyContrast(localStorage.getItem('cortana-contrast')==='high');}catch{}
+ contrast.onclick=()=>{const value=!document.body.classList.contains('high-contrast');applyContrast(value);try{localStorage.setItem('cortana-contrast',value?'high':'normal');}catch{}};
+ function show(name){if(!views.includes(name))return;if(name!=='hoy')stopBriefing();for(const view of views)$('#view-'+view).hidden=view!==name;for(const b of document.querySelectorAll('[data-view]')){if(b.dataset.view===name)b.setAttribute('aria-current','page');else b.removeAttribute('aria-current');}$('#workspace-main').focus({preventScroll:true});window.scrollTo(0,0);if(name==='hoy')refresh();}
+ for(const b of document.querySelectorAll('[data-view]'))b.onclick=()=>show(b.dataset.view);
+ const humidityButton=$('#humidity-refresh');
+ if(humidityButton)humidityButton.onclick=async()=>{
+  const status=$('#humidity-status');
+  humidityButton.disabled=true;
+  try{
+   const data=await read('/api/sensors/humidity');
+   status.textContent=data.status==='waiting'?'Esperando una lectura del ESP32.':
+    (data.kind==='air'?'Humedad relativa del aire':'Humedad de suelo según calibración')+' · '+data.humidityPct.toLocaleString('es-CO')+' % · '+
+    (Number.isFinite(data.temperatureC)?'Temperatura · '+data.temperatureC.toLocaleString('es-CO')+' °C · ':'')+
+    new Date(data.receivedAt).toLocaleTimeString('es-CO')+(data.status==='stale'?' · Lectura antigua.':'');
+  }catch{status.textContent='No se pudo consultar el sensor.';}
+  finally{humidityButton.disabled=false;}
+ };
+ for(const button of document.querySelectorAll('[data-study-tool]'))button.onclick=()=>{
+  show('estudio');
+  document.dispatchEvent(new CustomEvent('cortana-study-tool',{detail:button.dataset.studyTool}));
+ };
+ const defenderRefresh=$('#defender-refresh');
+ if(defenderRefresh)defenderRefresh.onclick=async()=>{
+  const status=$('#defender-status'), results=$('#defender-results');
+  const answer=value=>value===true?'Activado':value===false?'Desactivado':'Dato no disponible';
+  const date=value=>value?new Date(value).toLocaleString('es-CO'):'Dato no disponible';
+  defenderRefresh.disabled=true;
+  results.replaceChildren();
+  status.textContent='Consultando Seguridad de Windows…';
+  try{
+   const data=await read('/api/defender/status');
+   const profiles={Domain:'Dominio',Private:'Privado',Public:'Público'};
+   const rows=[
+    ['Servicio de Defender',answer(data.defender?.service)],
+    ['Protección en tiempo real',answer(data.defender?.realtime)],
+    ['Última actualización de firmas',date(data.defender?.signaturesAt)],
+    ['Registros de detección en los últimos 7 días',data.detections??'Dato no disponible'],
+    ...(data.firewall?.length?data.firewall.map(profile=>['Firewall · '+(profiles[profile.name]??profile.name),
+     answer(profile.enabled==='True'?true:profile.enabled==='False'?false:null)]):[['Firewall','Dato no disponible']])
+   ];
+   for(const [name,value] of rows){
+    const row=document.createElement('li');
+    row.textContent=name+' · '+value;
+    results.append(row);
+   }
+   status.textContent='Consulta realizada el '+date(data.checkedAt)+'.';
+  }catch{
+   status.textContent='No se pudo consultar Windows. Puedes revisar el estado en Seguridad de Windows.';
+  }finally{defenderRefresh.disabled=false;}
+ };
+ for(const b of document.querySelectorAll('[data-open]'))b.onclick=()=>show(b.dataset.open);
+ async function read(route){const r=await fetch(route,{headers:{'X-Cortana-Token':document.querySelector('meta[name="cortana-token"]').content}});if(!r.ok)throw Error('No se pudo cargar');return r.json();}
+ const briefingPlay=$('#today-briefing-play'),briefingText=$('#today-briefing-text'),briefingStatus=$('#today-briefing-status');
+ const voiceSelect=$('#today-briefing-voice'),voiceHelp=$('#today-voice-help');
+ const audio=$('#today-briefing-audio');
+ const speech=window.speechSynthesis;
+ const dora='cortana:kokoro-dora',voicePreferenceKey='cortana-briefing-voice-v2';
+ const voiceId=voice=>voice.voiceURI||voice.name||voice.lang;
+ const familiarFeminine=/\b(salome|helena|laura|sabina|paulina|monica|marisol|paloma|conchita|penelope|angelica)\b/i;
+ let preferredVoice='',doraAvailable=false,utterance=null,audioRequest=null,audioUrl='',pauseTimer;
+ try{preferredVoice=localStorage.getItem(voicePreferenceKey)||'';}catch{}
+ function localVoices(){
+  return (speech?.getVoices()??[]).filter(voice=>voice.localService===true&&/^es(?:[-_]|$)/i.test(voice.lang));
+ }
+ function preferred(voices){
+  const byName=voices.filter(voice=>familiarFeminine.test((voice.name||'').normalize('NFD').replace(/\p{Diacritic}/gu,'')));
+  const colombian=voice=>/^es[-_]CO$/i.test(voice.lang);
+  return voices.find(voice=>voiceId(voice)===preferredVoice)??byName.find(colombian)??byName[0]??voices.find(colombian)??voices[0];
+ }
+ function refreshVoices(){
+  const voices=localVoices(),choice=preferred(voices);
+  voiceSelect.replaceChildren();
+  voiceSelect.disabled=!choice&&!doraAvailable;
+  voiceHelp.textContent=choice||doraAvailable?'Selecciona una voz y pulsa «Escuchar mi día» para probarla.':'Este dispositivo aún no ofrece una voz local en español.';
+  if(doraAvailable){
+   const option=document.createElement('option');option.value=dora;option.textContent='Kokoro Dora · generada en tu PC';voiceSelect.append(option);
+  }
+  for(const voice of voices){
+   const option=document.createElement('option');option.value=voiceId(voice);
+   option.textContent=(voice.name||voice.lang)+' · '+voice.lang;voiceSelect.append(option);
+  }
+  if(doraAvailable&&!voices.some(voice=>voiceId(voice)===preferredVoice))voiceSelect.value=dora;
+  else if(choice)voiceSelect.value=voiceId(choice);
+ }
+ voiceSelect.onchange=()=>{
+  preferredVoice=voiceSelect.value;
+  try{localStorage.setItem(voicePreferenceKey,preferredVoice);}catch{}
+  if(utterance||audioRequest||audioUrl){stopBriefing();briefingStatus.textContent='Voz cambiada. Pulsa «Escuchar mi día» para probarla.';}
+ };
+ speech?.addEventListener?.('voiceschanged',refreshVoices);
+ $('#today-voice-options').addEventListener('toggle',refreshVoices);
+ refreshVoices();
+ read('/api/voice/briefing').then(result=>{doraAvailable=result.available===true;refreshVoices();}).catch(()=>{});
+ function stopBriefing(){
+  clearTimeout(pauseTimer);
+  if(utterance){utterance=null;speech.cancel();}
+  if(audioRequest){audioRequest.abort();audioRequest=null;}
+  if(audioUrl){audio.pause();audio.removeAttribute('src');audio.load();URL.revokeObjectURL(audioUrl);audioUrl='';}
+  audio.hidden=true;
+  briefingPlay.textContent='Escuchar mi día';
+ }
+ audio.onended=()=>{stopBriefing();briefingStatus.textContent='Lectura terminada.';};
+ async function playDora(){
+  const request=new AbortController();
+  audioRequest=request;
+  briefingPlay.textContent='Detener lectura';
+  briefingStatus.textContent='Dora está preparando tu resumen.';
+  try{
+   const token=document.querySelector('meta[name="cortana-token"]').content;
+   const response=await fetch('/api/voice/briefing',{method:'POST',signal:request.signal,
+    headers:{'Content-Type':'application/json','X-Cortana-Token':token},body:JSON.stringify({text:briefingText.textContent})});
+   if(!response.ok||!response.headers.get('content-type')?.startsWith('audio/wav'))throw Error('Audio no disponible');
+   const blob=await response.blob();
+   if(audioRequest!==request)return;
+   audioUrl=URL.createObjectURL(blob);audio.src=audioUrl;audio.hidden=false;
+   briefingStatus.textContent='Audio de Dora listo.';
+   await audio.play().catch(()=>{if(audioRequest===request)briefingStatus.textContent='Audio listo. Pulsa Reproducir en el control de audio.';});
+  }catch{
+   if(audioRequest===request){stopBriefing();briefingStatus.textContent='Dora no pudo preparar el audio. Puedes elegir una voz del dispositivo o leer el resumen.';}
+  }finally{if(audioRequest===request)audioRequest=null;}
+ }
+ function interruptBriefing(){
+  if(!utterance&&!audioRequest&&!audioUrl)return false;
+  stopBriefing();briefingStatus.textContent='Lectura detenida.';return true;
+ }
+ document.addEventListener('keydown',event=>{
+  if(event.key==='Escape'&&interruptBriefing())event.preventDefault();
+ });
+ briefingPlay.onclick=()=>{
+  if(interruptBriefing())return;
+  if(doraAvailable&&voiceSelect.value===dora){playDora();return;}
+  const voice=preferred(localVoices());
+  if(!voice||typeof window.SpeechSynthesisUtterance!=='function'){
+   briefingStatus.textContent='No hay una voz local en español disponible. Puedes leer el resumen.';
+   return;
+  }
+  const segmenter=new Intl.Segmenter('es',{granularity:'sentence'});
+  const blocks=briefingText.textContent.split('\n\n').flatMap(block=>
+   [...segmenter.segment(block)].map(({segment},index)=>({text:segment.trim(),pause:index===0?1200:420})));
+  function speakBlock(index){
+   const current=new window.SpeechSynthesisUtterance(blocks[index].text);
+   current.voice=voice;current.lang=voice.lang;current.rate=0.94;current.pitch=1;
+   const finish=message=>{if(utterance!==current)return;utterance=null;briefingPlay.textContent='Escuchar mi día';briefingStatus.textContent=message;};
+   current.onend=()=>{
+    if(utterance!==current)return;
+    if(index+1===blocks.length)finish('Lectura terminada.');
+    else pauseTimer=setTimeout(()=>{if(utterance===current)speakBlock(index+1);},blocks[index+1].pause);
+   };
+   current.onerror=()=>finish('No se pudo reproducir el audio. Puedes leer el resumen.');
+   utterance=current;
+   try{speech.speak(current);}catch{finish('No se pudo reproducir el audio. Puedes leer el resumen.');}
+  }
+  briefingPlay.textContent='Detener lectura';briefingStatus.textContent='Leyendo el resumen.';
+  speakBlock(0);
+ };
+ let briefingAgenda;
+ let briefingNews=[];
+ const reflections=[
+  ['Marco Aurelio','Meditaciones, V.1','https://www.gutenberg.org/ebooks/2680','No necesitas esperar a tener ganas para empezar. Elige una tarea y dale cinco minutos.'],
+  ['Epicteto','Manual, §1','https://www.gutenberg.org/ebooks/45109','Separa lo que puedes decidir de lo que depende de otros. Haz hoy una cosa que sí esté en tus manos.'],
+  ['Aristóteles','Ética nicomáquea, II.1','https://classics.mit.edu/Aristotle/nicomachaen.2.ii.html','El hábito toma forma con la práctica. Repite hoy el paso del ejercicio que quieres dominar.'],
+  ['Séneca','Cartas a Lucilio, I','https://www.gutenberg.org/cache/epub/60831/pg60831-images.html','Parte del tiempo se pierde sin que lo notemos. Reserva diez minutos para una tarea antes de mirar el teléfono.'],
+  ['Marco Aurelio','Meditaciones, IV.3','https://www.gutenberg.org/ebooks/2680','Haz una pausa para ordenar tus pensamientos. Escribe qué necesita tu atención y elige por dónde empezar.'],
+  ['Epicteto','Manual, §5','https://www.gutenberg.org/ebooks/45109','Distingue el hecho de la interpretación que haces de él. Antes de reaccionar, anota qué sabes con certeza.'],
+  ['Aristóteles','Ética nicomáquea, II.6','https://classics.mit.edu/Aristotle/nicomachaen.2.ii.html','La medida adecuada depende de la situación. Ajusta el tamaño de tu próxima tarea al tiempo del que dispones.']
+ ];
+ function renderBriefing(open){
+  briefingAgenda=open;
+  stopBriefing();briefingStatus.textContent='';
+  briefingPlay.disabled=false;
+  open=open??[];
+  const now=new Date();
+  const options={timeZone:'America/Bogota'};
+  const day=new Intl.DateTimeFormat('sv-SE',options).format(now);
+  const clock=new Intl.DateTimeFormat('es-CO',{...options,hour:'numeric',minute:'2-digit'});
+  const date=new Intl.DateTimeFormat('es-CO',{...options,weekday:'long',day:'numeric',month:'long'});
+  const next=open.find(item=>!item.studySession&&item.whenLocal.startsWith(day)&&Date.parse(item.whenUtc)>now.getTime());
+  const study=open.find(item=>item.studySession);
+  const short=value=>{const text=value.replace(/\s+/g,' ').trim();return text.length>140?text.slice(0,139)+'…':text;};
+  const lines=['Buenos días, qué gusto saludarte. Hoy es '+date.format(now)+'. Veamos cómo empieza tu día.'];
+  lines.push(next?'A las '+clock.format(new Date(next.whenUtc))+' tienes '+short(next.title)+'.':briefingAgenda===null
+   ?'No pude consultar tu agenda.':'Por ahora tienes el resto del día libre de compromisos en Agenda.');
+  const reflectionIndex=Math.floor(Date.parse(day)/86400000)%reflections.length;
+  const [author,work,source,reflection]=reflections[reflectionIndex];
+  const reflectionSource=$('#briefing-reflection-source');
+  if(reflectionSource){reflectionSource.href=source;reflectionSource.textContent=author+' · '+work;}
+  lines.push('Una idea inspirada en '+author+'. '+reflection);
+  if(study){
+   const timing=Date.parse(study.whenUtc)<=now.getTime()?'Si hoy necesitas otro horario, puedes moverla desde aquí.':'La tienes el '+date.format(new Date(study.whenUtc))+' a las '+clock.format(new Date(study.whenUtc))+'.';
+   lines.push('Para tu estudio, tienes '+short(study.studySession.topic)+'. Son '+study.studySession.minutes+' minutos. '+timing+' Para empezar: '+short(study.studySession.exercise));
+  }
+  const marketTitles=briefingNews.filter(section=>section.kind==='market').slice(0,2).map(section=>
+   section.item.title.replace('+','más ').replace(/(?<=: )-/,'menos '));
+  if(marketTitles.length)lines.push('Mercado global, últimos datos publicados. '+marketTitles.join('. ')+'.');
+  for(const section of briefingNews.filter(section=>section.kind!=='market')){
+   const title=short(section.item.title).replace(/[.]$/, '');
+   const sentence=section.category+', '+section.source+': '+title+'.';
+   const implication=section.item.impact??section.item.outlook??section.item.reason??'';
+   const length=lines.join('\n\n').length;
+   if(length+sentence.length<860){
+    lines.push(length+sentence.length+implication.length<860 && implication ? sentence+' '+implication : sentence);
+   }
+  }
+  lines.push('Que tengas un buen día.');
+  briefingText.textContent=lines.join('\n\n');
+ }
+ const newsButton=$('#briefing-news-refresh'),newsStatus=$('#briefing-news-status'),newsItems=$('#briefing-news-items');
+ newsButton.onclick=async()=>{
+  newsButton.disabled=true;
+  newsStatus.textContent='Consultando fuentes públicas…';
+  try{
+   const {checkedAt,sections}=await read('/api/briefing/news');
+   const rows=sections.map(section=>{
+    const row=document.createElement('li');
+    const label=section.category+' · '+section.source;
+    if(section.status==='ready'){
+     const item=section.item;
+     const link=document.createElement('a');
+     link.href=item.url;link.target='_blank';link.rel='noopener noreferrer';link.textContent=item.title;
+     const calendarDate=item.validOn??item.observedOn;
+     const timestamp=calendarDate?calendarDate+'T12:00:00Z':item.publishedAt;
+     const date=new Intl.DateTimeFormat('es-CO',{dateStyle:'medium',timeZone:'America/Bogota'}).format(new Date(timestamp));
+     row.append(label+' · '+(item.validOn?'Vigente el ':item.observedOn?'Dato del ':'')+date+' — ',link);
+     for(const [heading,value] of [['En contexto',item.context??item.reason],['Posible impacto económico y bursátil',item.impact],['Posible uso',item.outlook]]){
+      if(!value)continue;
+      const detail=document.createElement('p');
+      const label=document.createElement('strong');
+      label.textContent=heading+': ';
+      detail.append(label,value);
+      row.append(detail);
+     }
+    }else row.textContent=label+' · '+(section.status==='empty'?(section.kind==='indicator'?'Sin dato vigente.':
+     section.kind==='market'?'Sin datos recientes comparables.':'Sin novedades recientes.'):'Fuente no disponible.');
+    return row;
+   });
+   briefingNews=sections.filter(section=>section.status==='ready');
+   newsItems.replaceChildren(...rows);
+   const clock=new Intl.DateTimeFormat('es-CO',{hour:'numeric',minute:'2-digit',timeZone:'America/Bogota'}).format(new Date(checkedAt));
+   newsStatus.textContent='Última consulta: '+clock+' · Bogotá.';
+  }catch{
+   briefingNews=[];
+   newsItems.replaceChildren();
+   newsStatus.textContent='No se pudieron consultar las noticias. Puedes volver a intentarlo.';
+  }finally{
+   if(briefingAgenda!==undefined)renderBriefing(briefingAgenda);
+   newsButton.disabled=false;
+  }
+ };
+ function renderStudy(item){
+  const panel=$('#today-study'),content=$('#today-study-content');
+  panel.hidden=!item;
+  content.replaceChildren();
+  if(!item)return;
+  const session=item.studySession;
+  const add=(tag,text)=>{const node=document.createElement(tag);node.textContent=text;content.append(node);return node;};
+  add('h3',item.title);
+  const due=Date.parse(item.whenUtc)<=Date.now();
+  add('p',(due?'Pendiente desde ':'')+item.whenLocal.replace('T',' · ')+' · Bogotá · '+session.minutes+' min');
+  const link=add('a','Abrir material');
+  link.className='today-study-primary';
+  link.href=session.resource;link.target='_blank';link.rel='noopener noreferrer';link.referrerPolicy='no-referrer';
+  add('p',session.exercise);
+  add('p','Para terminar: '+session.evidence);
+  const move=add('button','Mover sesión');move.type='button';
+  const done=add('button','Marcar hecha');done.type='button';
+  const status=add('p','');status.setAttribute('role','status');
+  move.onclick=()=>{try{window.AgendaPanel.editFromToday(item);}catch(error){status.textContent=error.message;}};
+  done.onclick=async()=>{
+   done.disabled=true;move.disabled=true;
+   try{await window.AgendaPanel.completeFromToday(item.id);await refresh();}
+   catch(error){status.textContent=error.message;}
+   finally{done.disabled=false;move.disabled=false;}
+  };
+ }
+ let loading=false;
+ async function refresh(){if(loading)return;loading=true;$('#today-refresh').disabled=true;try{const {items}=await read('/api/agenda');const open=items.filter(i=>i.state==='open');renderStudy(open.find(item=>item.studySession));renderBriefing(open);$('#today-count').textContent=String(open.length);$('#today-items').replaceChildren();$('#today-status').textContent=open.length?'Próximas actividades y pendientes por revisar · hora de Bogotá.':'Tu agenda está despejada. Guarda una actividad cuando la necesites.';for(const item of open.slice(0,5)){const row=document.createElement('article');row.className='upcoming-row';const date=document.createElement('span');date.className='date-block';date.textContent=item.whenLocal.replace('T',' · ');const title=document.createElement('h3');title.textContent=item.title;const state=document.createElement('p');state.textContent=Date.parse(item.whenUtc)<=Date.now()?'Fecha pasada · pendiente de revisar':'Pendiente · guardada en este PC';const detail=document.createElement('div');detail.append(title,state);const go=document.createElement('button');go.textContent='Ver detalle';go.className='quiet-button';go.onclick=()=>showDetail(item.id);row.append(date,detail,go);$('#today-items').append(row);}}catch{renderStudy(null);renderBriefing(null);$('#today-count').textContent='—';$('#today-status').textContent='No se pudo leer la agenda. Actualiza para intentarlo de nuevo.';}finally{loading=false;$('#today-refresh').disabled=false;}
+ try{const g=await read('/api/google-calendar');$('#today-google').textContent=g.authorized&&g.calendarReady?'Calendario configurado':'Pendiente de configurar';}catch{$('#today-google').textContent='Estado no disponible';}}
+ $('#today-date').textContent=new Intl.DateTimeFormat('es-CO',{weekday:'long',day:'numeric',month:'long',timeZone:'America/Bogota'}).format(new Date()).toUpperCase();$('#today-refresh').onclick=refresh;refresh();
+ return {show};
+})();
+</script></body></html>

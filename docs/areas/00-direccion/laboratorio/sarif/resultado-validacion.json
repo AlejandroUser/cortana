@@ -1,0 +1,172 @@
+{
+  "jsonschema": "4.25.1",
+  "passed": 12,
+  "cases": [
+    {
+      "case": "success-empty",
+      "pass": true,
+      "result": {
+        "accepted": true,
+        "runs": [
+          {
+            "run": 0,
+            "executionKnownSuccessful": true,
+            "reportedFindings": [],
+            "status": "sin_hallazgos_reportados"
+          }
+        ],
+        "guaranteesSecurity": false,
+        "modelCalls": 0
+      }
+    },
+    {
+      "case": "reported-warning",
+      "pass": true,
+      "result": {
+        "accepted": true,
+        "runs": [
+          {
+            "run": 0,
+            "executionKnownSuccessful": true,
+            "reportedFindings": [
+              {
+                "ruleId": "LAB001",
+                "level": "warning",
+                "levelSource": "explicit",
+                "evidence": "/runs/0/results/0",
+                "interpretation": "hallazgo_reportado_no_confirmado"
+              }
+            ],
+            "status": "hallazgos_reportados"
+          }
+        ],
+        "guaranteesSecurity": false,
+        "modelCalls": 0
+      }
+    },
+    {
+      "case": "failed-empty",
+      "pass": true,
+      "result": {
+        "accepted": true,
+        "runs": [
+          {
+            "run": 0,
+            "executionKnownSuccessful": false,
+            "reportedFindings": [],
+            "status": "inconcluso"
+          }
+        ],
+        "guaranteesSecurity": false,
+        "modelCalls": 0
+      }
+    },
+    {
+      "case": "unknown-execution",
+      "pass": true,
+      "result": {
+        "accepted": true,
+        "runs": [
+          {
+            "run": 0,
+            "executionKnownSuccessful": false,
+            "reportedFindings": [],
+            "status": "inconcluso"
+          }
+        ],
+        "guaranteesSecurity": false,
+        "modelCalls": 0
+      }
+    },
+    {
+      "case": "missing-results",
+      "pass": true,
+      "result": {
+        "accepted": false,
+        "status": "unsupported_profile"
+      }
+    },
+    {
+      "case": "bad-version",
+      "pass": true,
+      "result": {
+        "accepted": false,
+        "status": "invalid_schema"
+      }
+    },
+    {
+      "case": "suppressed",
+      "pass": true,
+      "result": {
+        "accepted": false,
+        "status": "unsupported_result_semantics"
+      }
+    },
+    {
+      "case": "absent-baseline",
+      "pass": true,
+      "result": {
+        "accepted": false,
+        "status": "unsupported_result_semantics"
+      }
+    },
+    {
+      "case": "unknown-level",
+      "pass": true,
+      "result": {
+        "accepted": false,
+        "status": "invalid_schema"
+      }
+    },
+    {
+      "case": "error-notification",
+      "pass": true,
+      "result": {
+        "accepted": true,
+        "runs": [
+          {
+            "run": 0,
+            "executionKnownSuccessful": false,
+            "reportedFindings": [],
+            "status": "inconcluso"
+          }
+        ],
+        "guaranteesSecurity": false,
+        "modelCalls": 0
+      }
+    },
+    {
+      "case": "default-level",
+      "pass": true,
+      "result": {
+        "accepted": true,
+        "runs": [
+          {
+            "run": 0,
+            "executionKnownSuccessful": true,
+            "reportedFindings": [
+              {
+                "ruleId": null,
+                "level": "warning",
+                "levelSource": "sarif-default",
+                "evidence": "/runs/0/results/0",
+                "interpretation": "hallazgo_reportado_no_confirmado"
+              }
+            ],
+            "status": "hallazgos_reportados"
+          }
+        ],
+        "guaranteesSecurity": false,
+        "modelCalls": 0
+      }
+    },
+    {
+      "case": "configured-default",
+      "pass": true,
+      "result": {
+        "accepted": false,
+        "status": "unsupported_result_semantics"
+      }
+    }
+  ]
+}

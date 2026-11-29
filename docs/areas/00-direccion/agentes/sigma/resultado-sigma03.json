@@ -1,0 +1,10 @@
+{
+  "mode": "fixed_synthetic_blue",
+  "completed": true,
+  "recoveredSameId": true,
+  "resultPreserved": true,
+  "modelCalls": 0,
+  "passed": 10,
+  "tool": "blue-sigma",
+  "persistent": true
+}

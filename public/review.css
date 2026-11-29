@@ -1,0 +1,13 @@
+.message.assistant{white-space:normal;overflow-wrap:anywhere}
+.message p{margin:0 0 10px}.message p:last-child{margin-bottom:0}
+.message h3{font-size:15px;line-height:1.5;margin:16px 0 9px;color:#b9efe3}
+.message h3:first-child{margin-top:0}.message ul,.message ol{padding-left:22px;margin:8px 0 12px}
+.message li{margin:7px 0}.message pre{white-space:pre-wrap;background:#08111b;padding:12px;overflow:auto;border-radius:7px;font-size:12px}
+.message code{font-family:Consolas,monospace;color:#b9efe3}.message hr{border:0;border-top:1px solid #2c4055;margin:15px 0}
+.message .cutoff{color:#f0c58e;font-size:12px;margin-top:14px}.message button{font-size:12px;padding:8px 12px}
+.sources{display:block;margin-top:12px;color:#95a6ba;font-size:11px}
+#blue-panel button{margin:.25rem .35rem .25rem 0}
+#blue-panel summary{cursor:pointer;margin:.6rem 0}
+#blue-panel h3,#blue-panel details p{overflow-wrap:anywhere}
+
+#agenda-panel {border-bottom:1px solid #444;padding-bottom:1.5rem;margin-bottom:1.5rem} #agenda-panel input,#agenda-panel textarea,#agenda-panel select {width:100%;box-sizing:border-box} #agenda-panel input[type=checkbox]{width:auto} #agenda-panel button,#agenda-panel a{margin:0.3rem 0.4rem 0.3rem 0} #agenda-panel textarea{min-height:5rem}

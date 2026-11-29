@@ -1,0 +1,316 @@
+<!doctype html>
+<html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover"><meta name="cortana-token" content="__TOKEN__"><title>Cortana · Espacio personal</title><link rel="stylesheet" href="/style.css"><link rel="stylesheet" href="/review.css"><script defer src="/progressive.js"></script><script defer src="/blue.js"></script><script defer src="/calendar.js"></script><script defer src="/agenda.js"></script><script defer src="/app.js"></script><link rel="stylesheet" href="/workspace.css"><script defer src="/workspace.js"></script><!-- capture-inbox-script --><script defer src="/commands.js"></script><script defer src="/study.js"></script></head>
+<body><a class="skip-link" href="#workspace-main">Ir al contenido</a><div class="shell"><header><a class="brand" href="/">
+  <svg class="brand-portrait" viewBox="0 0 48 48" aria-hidden="true" focusable="false">
+    <path pathLength="1" d="M12 35C9 28 9 18 14 11c5-8 20-8 24 2 3 7 1 14 4 21M13 26c2-1 4-4 5-10 4 5 10 6 16 7"/>
+    <path pathLength="1" d="M16 23c0 9 3 15 9 15 6 0 9-6 10-13M20 26h2m7 0h2m-8 6c2 1 4 1 6 0"/>
+    <path pathLength="1" d="M20 37v3c-5 1-8 3-10 6m20-9v3c5 1 9 3 11 6"/>
+  </svg>
+  <span>Cortana</span>
+</a><div class="header-context">TU CENTRO DE OPERACIONES <span>Ctrl + Alt + C</span></div><div class="header-actions"><button id="command-open" class="quiet-button" type="button" aria-haspopup="dialog">Comandos <kbd>Ctrl K</kbd></button><button id="contrast-toggle" class="quiet-button" type="button" aria-pressed="false">Contraste</button><span class="pill" id="status">Comprobando motor…</span></div></header>
+<div class="workspace-layout"><nav class="workspace-nav" aria-label="Espacios de Cortana">
+  <button type="button" id="nav-new-chat"><svg aria-hidden="true" focusable="false" viewBox="0 0 24 24" class="cortana-icon"><path d="M12 5v14M5 12h14"/></svg><span>Nueva conversación</span></button>
+  <button type="button" data-view="hoy" aria-current="page"><svg aria-hidden="true" focusable="false" viewBox="0 0 24 24" class="cortana-icon"><circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.5 1.5m11 11L19 19M5 19l1.5-1.5m11-11L19 5"/></svg><span>Hoy</span></button>
+  <button type="button" data-view="chat"><svg aria-hidden="true" focusable="false" viewBox="0 0 24 24" class="cortana-icon"><path d="M4 5h16v11H9l-5 4z M8 9h8m-8 3h5"/></svg><span>Conversar</span></button>
+  <button type="button" data-view="actividad"><svg aria-hidden="true" focusable="false" viewBox="0 0 24 24" class="cortana-icon"><circle cx="12" cy="12" r="3"/><circle cx="5" cy="5" r="2"/><circle cx="19" cy="5" r="2"/><circle cx="19" cy="19" r="2"/><path d="m7 7 3 3m7-3-3 3m0 4 3 3M5 19l5-5"/></svg><span>Actividad</span></button>
+  <button type="button" data-view="agenda"><svg aria-hidden="true" focusable="false" viewBox="0 0 24 24" class="cortana-icon"><rect x="4" y="5" width="16" height="15" rx="2"/><path d="M8 3v4m8-4v4M4 10h16m-12 5h3"/></svg><span>Agenda</span></button>
+  <button type="button" id="nav-more" aria-haspopup="dialog" aria-expanded="false" aria-controls="mobile-tools-sheet"><svg aria-hidden="true" focusable="false" viewBox="0 0 24 24" class="cortana-icon"><circle cx="5" cy="12" r="1"/><circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/></svg><span id="nav-more-label">Más</span></button>
+  <div id="nav-more-items" class="nav-more-items">
+    <button type="button" data-view="estudio"><svg aria-hidden="true" focusable="false" viewBox="0 0 24 24" class="cortana-icon"><path d="M4 5h6a2 2 0 0 1 2 2v13a3 3 0 0 0-3-2H4zM20 5h-6a2 2 0 0 0-2 2v13a3 3 0 0 1 3-2h5z"/></svg><span>Biblioteca</span></button>
+    <button type="button" data-view="iot"><svg aria-hidden="true" focusable="false" viewBox="0 0 24 24" class="cortana-icon"><circle cx="12" cy="17" r="2"/><path d="M8 12a6 6 0 0 1 8 0M5 9a10 10 0 0 1 14 0M2 6a14 14 0 0 1 20 0"/></svg><span>Sensores</span></button>
+    <button type="button" data-view="memoria"><svg aria-hidden="true" focusable="false" viewBox="0 0 24 24" class="cortana-icon"><path d="m12 3 8 4-8 4-8-4zM4 12l8 4 8-4M4 17l8 4 8-4"/></svg><span>Memoria</span></button>
+    <button type="button" data-view="seguridad"><svg aria-hidden="true" focusable="false" viewBox="0 0 24 24" class="cortana-icon"><path d="m12 3 7 3v5c0 5-3 8-7 10-4-2-7-5-7-10V6z m-3 9 2 2 4-4"/></svg><span>Seguridad</span></button>
+    <button type="button" data-view="defender"><svg class="cortana-icon" aria-hidden="true" viewBox="0 0 24 24"><path d="m12 3 8 3v5c0 5-4 8-8 10-4-2-8-5-8-10V6z"/><path d="m8 12 3 3 5-6"/></svg><span>Defender</span></button>
+  </div>
+</nav>
+<main id="workspace-main" tabindex="-1">
+<section id="view-hoy" class="workspace-view">
+  <div class="intro today-intro">
+    <p id="today-date" class="muted"></p>
+    <h1>Hoy</h1>
+    <p id="workflow-summary" hidden></p><button type="button" data-view="actividad" id="workflow-resume" hidden>Retomar flujo</button>
+  </div>
+  
+  <section class="upcoming" id="today-study" aria-labelledby="today-study-title" hidden>
+    <h2 id="today-study-title">Próxima sesión de estudio</h2>
+    <div id="today-study-content"></div>
+  </section>
+  <section class="upcoming" aria-labelledby="today-agenda-title">
+    <div class="section-title"><h2 id="today-agenda-title">Pendientes de hoy y mañana</h2><button type="button" id="today-refresh" class="quiet-button">Actualizar</button></div>
+    <p id="today-status" class="muted" role="status">Cargando actividades…</p>
+    <div id="today-items"></div>
+    <button type="button" data-open="agenda" class="text-button">Ver agenda completa</button>
+  </section>
+  <section class="upcoming" id="today-briefing" aria-labelledby="today-briefing-title">
+    <h2 id="today-briefing-title">Resumen del día</h2>
+    <p id="today-briefing-text">Cargando tu agenda…</p>
+    <button id="today-briefing-play" type="button" disabled>Escuchar mi día</button>
+    <audio id="today-briefing-audio" controls hidden aria-label="Audio de tu resumen diario"></audio>
+    <details id="today-voice-options"><summary>Elegir voz</summary><label for="today-briefing-voice">Voces locales en español</label><select id="today-briefing-voice"></select><p id="today-voice-help"></p></details>
+    <p id="today-briefing-status" role="status"></p>
+    <section class="briefing-news" aria-labelledby="briefing-news-title" data-briefing-news hidden>
+      <h3 id="briefing-news-title">Noticias del resumen</h3>
+      <button id="briefing-news-refresh" type="button" class="quiet-button">Actualizar noticias</button>
+      <p id="briefing-news-status" class="muted" role="status"></p>
+      <ul id="briefing-news-items"></ul>
+    </section>
+    <p class="muted">Reflexión inspirada en <a id="briefing-reflection-source" href="https://www.gutenberg.org/ebooks/2680" target="_blank" rel="noopener noreferrer">Marco Aurelio · Meditaciones</a>.</p>
+  </section>
+  <div class="today-account-status">
+    <p><strong id="today-count">—</strong> pendientes en la agenda local</p>
+    <p><strong>Google Calendar</strong> · <span id="today-google">Comprobando…</span></p>
+  </div>
+
+<details class="capture-inbox" data-capture-inbox hidden>
+    <summary>Capturar idea</summary>
+    <form id="capture-form">
+      <label for="capture-text">Tu idea</label>
+      <textarea id="capture-text" rows="3" required maxlength="1000"></textarea>
+      <button type="submit">Guardar en este dispositivo</button>
+    </form>
+    <p id="capture-status" role="status"></p>
+    <button id="capture-sync" type="button" class="quiet-button">Enviar pendientes</button>
+    <ul id="capture-pending" aria-label="Ideas pendientes de enviar"></ul>
+    <h3>Bandeja</h3>
+    <p id="capture-inbox-status" class="muted" role="status"></p>
+    <ul id="capture-items"></ul>
+  </details>
+</section>
+<section id="view-iot" class="workspace-view" hidden><div class="intro"><h1>Sensores IoT</h1></div>
+  <section class="upcoming sensor-card" aria-labelledby="humidity-title">
+    <div class="section-title"><h2 id="humidity-title">Sensores del ambiente</h2><button type="button" class="quiet-button" id="humidity-refresh">Consultar</button></div>
+    <dl class="sensor-readings" id="sensor-readings" hidden>
+      <div><dt id="sensor-humidity-label">Humedad relativa</dt><dd id="sensor-humidity-value"></dd><meter id="sensor-humidity-meter" min="0" max="100" aria-labelledby="sensor-humidity-label"></meter></div>
+      <div id="sensor-temperature" hidden><dt>Temperatura</dt><dd id="sensor-temperature-value"></dd></div>
+    </dl>
+    <p id="humidity-status" role="status">Esperando una lectura del ESP32.</p>
+  </section>
+  </section>
+<section id="view-chat" class="workspace-view conversation" hidden><div class="intro"><span class="eyebrow">CONVERSACIÓN · MOTOR LOCAL</span><h1>Un espacio para resolver.</h1><p>Escribe, organiza una idea o prepara tu próxima acción.</p></div>
+<p id="chat-status" class="sr" role="status" aria-atomic="true"></p>
+<div id="academic-panel" hidden>
+<label for="academic-mode">Ámbito de consulta</label><select id="academic-mode" data-academic-control><option value="general">General</option><option value="academic">Académico</option></select>
+<div class="fields"><div><label for="academic-subject">Materia</label><select id="academic-subject" data-academic-control></select></div><div><label for="academic-topic">Tema</label><select id="academic-topic" data-academic-control></select></div></div>
+<p id="academic-scope" class="muted">Consulta general</p><p id="academic-status" role="status" aria-atomic="true"></p>
+<button type="button" id="academic-reload" data-academic-control>Actualizar materias y temas</button>
+<details><summary>Crear materia o tema</summary>
+<form id="academic-create-subject"><label for="academic-name">Nombre de materia</label><input id="academic-name" maxlength="100" required data-academic-control><label for="academic-period">Período (opcional)</label><input id="academic-period" maxlength="100" data-academic-control><button type="submit" data-academic-control>Crear materia</button></form>
+<form id="academic-create-topic"><label for="academic-topic-name">Nombre de tema para la materia seleccionada</label><input id="academic-topic-name" maxlength="100" required data-academic-control><button type="submit" data-academic-control>Crear tema</button></form>
+</details><p class="muted">«Recuerda:» guarda sin clasificar. Asigna después el recuerdo a un tema mediante su tarjeta.</p>
+</div>
+<details id="circuit-help" hidden><summary>Calcular resistencias ideales</summary><p class="muted">Solo resistencias ideales DC: red íntegramente serie o paralelo. V en voltios, R en ohmios; decimal con punto y resistencias separadas por comas. No valida un montaje físico.</p><p><code>/circuito serie V=5 R=100,150</code></p><button id="circuit-series" type="button">Copiar serie al editor</button><p><code>/circuito paralelo V=12 R=100,200</code></p><button id="circuit-parallel" type="button">Copiar paralelo al editor</button><p class="muted">Copiar no envía el mensaje. Revisa el ejemplo y pulsa Enviar cuando quieras.</p></details>
+<div id="messages" aria-live="polite" aria-busy="false" aria-label="Conversación"><article class="message assistant">Aquí puedes conversar con el motor local. «Recuerda: llamar mañana» prepara una actividad para revisar en Agenda. Los envíos a Google requieren una acción explícita.</article></div>
+<form id="chat"><label class="sr" for="question">Tu mensaje</label><textarea id="question" rows="2" maxlength="6000" placeholder="¿Qué quieres resolver hoy?" required></textarea><div class="composer-footer"><span id="activity">Conversación temporal · sin historial en disco</span><button id="send" type="submit">Enviar ↗</button></div></form><button class="text-button" id="reset">Reiniciar conversación</button></section><section id="view-agenda" class="workspace-view" hidden><div class="intro"><span class="eyebrow">TIEMPO Y RECUERDOS</span><h1>Haz sitio a lo importante.</h1><p>Actividades, momentos y exámenes, con una fecha clara.</p></div><section id="agenda-panel" hidden aria-label="Agenda y momentos"></section></section><section id="view-memoria" class="workspace-view" hidden><div class="intro"><span class="eyebrow">CONTEXTO QUE PERMANECE</span><h1>Lo importante, a mano.</h1><p>Solo guardo lo que me pides. Puedes corregirlo u olvidarlo.</p></div><div class="section-title"><h2>Lo que recuerdo</h2><span id="count">0</span></div><p class="muted">Solo guardo lo que me pides. Puedes cambiarlo cuando quieras.</p>
+<form id="remember"><label for="memory">Nuevo recuerdo</label><textarea id="memory" rows="3" maxlength="2000" placeholder="Necesito practicar las leyes de Kirchhoff" required></textarea><div class="fields"><div><label for="category">Tipo</label><select id="category"><option value="academic">Estudio</option><option value="project">Proyecto</option><option value="profile">Preferencia</option><option value="routine">Rutina</option></select></div><div><label for="scope">Materia o proyecto</label><input id="scope" value="general" maxlength="100" required></div></div><button class="secondary" type="submit">Guardar recuerdo</button></form>
+<p id="notice" role="status"></p><div id="memories"></div>
+</section><section id="view-seguridad" class="workspace-view" hidden><div class="intro"><span class="eyebrow">OBSERVAR · COMPRENDER · VERIFICAR</span><h1>Seguridad con evidencia.</h1><p>Consulta la protección de este PC o abre los laboratorios de práctica.</p><button type="button" data-view="defender">Abrir Cortana Defender</button></div><section id="lab-panel" hidden aria-labelledby="lab-title"><h2 id="lab-title">Laboratorio local</h2><p class="muted">Ensayo de dos proyectos ficticios. Sin rutas, comandos ni análisis de tus archivos. Archivar solo retira de Principal: no borra informes.</p><button id="lab-start" type="button">Iniciar trabajo sintético</button> <button id="lab-refresh" type="button">Actualizar trabajos</button><label for="lab-filter">Vista de trabajos</label><select id="lab-filter"><option value="active">Principal</option><option value="archived">Archivados</option><option value="all">Todos</option></select><p id="lab-page"></p><button id="lab-prev" type="button">Anterior</button> <button id="lab-next" type="button">Siguiente</button><p id="lab-status" role="status" aria-atomic="true"></p><div id="lab-jobs"></div></section>
+<section id="blue-panel" hidden aria-label="Blue · eventos ficticios"></section>
+</section><section id="view-defender" class="workspace-view" hidden>
+<div class="intro"><h1>Cortana Defender</h1><p>Estado del PC, avisos y recuperación.</p></div>
+<nav class="defender-nav" aria-label="Secciones de Defender"><a href="#defender-protection">Protección</a><a href="#defender-radar-panel">Radar</a><a href="#defender-analysis">Análisis</a><a href="#defender-recovery">Recuperación</a><a href="#defender-mail-panel">Correo</a></nav>
+<div class="defender-grid">
+ <section class="defender-card" id="defender-protection"><h2>Protección de Windows</h2>
+  <button type="button" id="defender-refresh">Revisar protección</button>
+  <p id="defender-status" role="status"></p><ul id="defender-results"></ul>
+  <p class="muted">Una detección registrada o ausente refleja el alcance del historial consultado.</p>
+ </section>
+ <section class="defender-card" id="defender-analysis"><h2>Análisis rápido</h2>
+  <p>Windows Defender revisa el PC. Cortana muestra el estado según los eventos disponibles.</p>
+  <button type="button" id="defender-scan">Solicitar análisis rápido</button>
+  <button type="button" class="quiet-button" id="defender-scan-refresh">Consultar análisis</button>
+  <p id="defender-scan-status" role="status">Sin consulta de análisis.</p>
+  <h3>Actividad reciente de Windows</h3><ul id="defender-events"></ul>
+  <h3>Detecciones y acciones del antivirus</h3><ul id="defender-threat-events"></ul>
+ </section>
+ <section class="defender-card" id="defender-radar-panel"><h2>Radar de avisos</h2>
+  <p>Alertas de Colombia, actualizaciones y avisos sobre vulnerabilidades. Revisa su aplicabilidad a tu versión.</p>
+  <button type="button" id="defender-radar-refresh">Consultar fuentes oficiales</button>
+  <p id="defender-radar-status" role="status"></p><div id="defender-radar"></div>
+ </section>
+ <section class="defender-card" id="defender-mail-panel">
+  <h2>Revisión de correo</h2>
+  <form id="defender-mail-form">
+   <label for="defender-mail-file">Mensaje exportado (.eml, hasta 256 KiB)</label>
+   <input id="defender-mail-file" type="file" accept=".eml,message/rfc822" required>
+   <button type="submit">Revisar mensaje</button>
+  </form>
+  <p id="defender-mail-status" role="status"></p>
+  <ul id="defender-mail-findings"></ul>
+  <h3>Pruebas de Gmail</h3>
+  <p>Usa el prefijo <strong>[CORTANA PRUEBA]</strong> en el asunto. Cortana revisa la bandeja cada minuto.</p>
+  <p id="defender-gmail-status" role="status"></p>
+  <ul id="defender-gmail-results"></ul>
+ </section>
+ <section class="defender-card" id="defender-recovery"><h2>Protección física y recuperación</h2>
+  <ul id="defender-physical"></ul>
+  <details><summary>Qué hacer ante pérdida o robo</summary><ol>
+   <li>Desde un equipo de confianza, revisa las sesiones de las cuentas y revoca las que correspondan al equipo perdido.</li>
+   <li>Verifica el estado del cifrado y conserva la clave de recuperación en una ubicación separada.</li>
+   <li>Restaura primero un respaldo de prueba en una carpeta nueva y comprueba qué archivos puedes abrir.</li>
+  </ol></details>
+  <a href="https://learn.microsoft.com/windows/security/operating-system-security/data-protection/bitlocker/countermeasures" target="_blank" rel="noopener noreferrer">Guía oficial de BitLocker</a>
+ </section>
+</div>
+</section><section id="view-estudio" class="workspace-view" hidden><div class="intro"><span class="eyebrow">DOCUMENTOS · FUENTES · PLANES</span><h1>Tu material, con contexto.</h1><p>Obsidian conserva la biblioteca local. Tú eliges qué compartir con NotebookLM y Gemini.</p><button id="study-continue-capture" type="button">Continuar desde una idea</button></div><div id="study-panel"></div></section><section id="view-actividad" class="workspace-view" hidden aria-labelledby="activity-heading">
+  <div class="activity-top">
+    <div class="intro"><h1 id="activity-heading">Actividad</h1><p>Conexiones y tareas de esta sesión.</p></div>
+    <button type="button" class="quiet-button" id="activity-refresh">Consultar conexiones</button>
+  </div>
+  <div class="activity-layout">
+    <section class="activity-map" aria-labelledby="map-heading">
+      <div class="network-heading">
+        <h2 id="map-heading">Conexiones</h2>
+        <div class="network-modes" role="group" aria-label="Vista de conexiones">
+          <button type="button" class="quiet-button" data-map-mode="map" aria-controls="activity-network" aria-pressed="true">Mapa</button>
+          <button type="button" class="quiet-button" data-map-mode="list" aria-controls="activity-network" aria-pressed="false">Lista</button>
+        </div>
+      </div>
+      <details id="network-attention" class="network-attention" hidden><summary></summary><ul></ul></details>
+      <div class="network-grid" id="activity-network" data-mode="map">
+        <svg class="network-lines" aria-hidden="true" viewBox="0 0 300 300" preserveAspectRatio="none">
+          <path class="network-edge" data-edge="ollama bolt groq" pathLength="100" d="M150 150Q145 113 105 113H91Q75 113 75 98V60"/>
+          <path class="network-edge" data-edge="estudio notebook" pathLength="100" d="M150 150Q155 113 195 113H209Q225 113 225 98V60"/>
+          <path class="network-edge" data-edge="agenda calendar gmail" pathLength="100" d="M150 150Q145 187 105 187H91Q75 187 75 202V240"/>
+          <path class="network-edge" data-edge="iot" pathLength="100" d="M150 150Q155 187 195 187H209Q225 187 225 202"/>
+        </svg>
+        <button type="button" class="network-core" aria-label="Conversar con Cortana">
+          <i aria-hidden="true"></i><i aria-hidden="true"></i>
+          <span class="network-avatar"><span>Cortana</span></span>
+        </button>
+        <section class="network-group" data-group="models" aria-labelledby="network-models">
+        <h3 id="network-models">Modelos</h3>
+        <button type="button" class="map-node" data-connection="ollama" data-state="unknown"><span class="service-icon-tile"><img class="service-brand" src="/brand/ollama.png" alt="" width="25" height="25"></span><strong>Ollama</strong><small>Por consultar</small></button>
+        <button type="button" class="map-node" data-connection="bolt" data-state="unknown"><svg aria-hidden="true" class="cortana-icon" viewBox="0 0 24 24"><path d="m13 2-8 12h6l-1 8 9-12h-6z"/></svg><strong>Bolt · local</strong><small>Borradores de estudio</small></button>
+        <button type="button" class="map-node" hidden data-connection="groq" data-state="unknown"><svg aria-hidden="true" class="cortana-icon" viewBox="0 0 24 24"><path d="M5 16h13a3 3 0 0 0 .3-6 5.5 5.5 0 0 0-10.5-1.5A3.8 3.8 0 0 0 5 16Z"/><path d="m12 12-2 3h3l-2 4"/></svg><strong>Groq</strong><small>Por consultar</small></button>
+        </section>
+        <section class="network-group" data-group="study" aria-labelledby="network-study">
+        <h3 id="network-study">Estudio</h3>
+        <button type="button" class="map-node" data-connection="estudio" data-state="unknown"><span class="service-icon-tile"><img class="service-brand" src="/brand/obsidian.svg" alt="" width="25" height="25"></span><strong>Biblioteca</strong><small>Por consultar</small></button>
+        <button type="button" class="map-node" data-connection="notebook" data-state="unknown"><span class="service-icon-tile"><img class="service-brand" src="/brand/notebooklm.svg" alt="" width="25" height="25"></span><strong>NotebookLM</strong><small>Uso manual</small></button>
+        </section>
+        <section class="network-group" data-group="organization" aria-labelledby="network-organization">
+        <h3 id="network-organization">Organización</h3>
+        <button type="button" class="map-node" data-connection="agenda" data-state="unknown"><svg aria-hidden="true" focusable="false" viewBox="0 0 24 24" class="cortana-icon"><rect x="4" y="5" width="16" height="15" rx="2"/><path d="M8 3v4m8-4v4M4 10h16m-12 5h3"/></svg><strong>Agenda</strong><small>Por consultar</small></button>
+        <button type="button" class="map-node" data-connection="calendar" data-state="unknown"><span class="service-icon-tile"><img class="service-brand" src="/brand/google-calendar.png" alt="" width="25" height="25"></span><strong>Google Calendar</strong><small>Por consultar</small></button>
+        <button type="button" class="map-node" data-connection="gmail" data-state="action"><svg class="cortana-icon" aria-hidden="true" focusable="false" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="m4 7 8 6 8-6"/></svg><strong>Gmail</strong><small>Uso manual</small></button>
+        </section>
+        <section class="network-group" data-group="devices" aria-labelledby="network-devices">
+        <h3 id="network-devices">Dispositivos</h3>
+        <button type="button" class="map-node" data-connection="iot" data-state="unknown"><svg aria-hidden="true" class="cortana-icon" viewBox="0 0 24 24"><rect x="6" y="6" width="12" height="12" rx="2"/><path d="M9 2v4m6-4v4M9 18v4m6-4v4M2 9h4m-4 6h4m12-6h4m-4 6h4"/><path d="m10 13 2-3 2 3"/></svg><strong>ESP32</strong><small>Por consultar</small></button>
+        </section>
+      </div>
+      <p id="network-status" class="network-status" role="status">Estado pendiente de consulta</p>
+      <dialog id="connection-sheet" aria-labelledby="connection-sheet-title" aria-describedby="connection-sheet-detail">
+        <form method="dialog"><button type="submit" class="quiet-button" autofocus>Cerrar</button></form>
+        <h3 id="connection-sheet-title"></h3>
+        <p id="connection-sheet-detail"></p>
+        <p id="connection-sheet-time" class="muted"></p>
+        <button type="button" id="connection-sheet-open">Abrir espacio</button>
+      </dialog>
+    </section>
+    <div class="activity-column">
+      <section id="connection-panel" class="connection-panel" aria-labelledby="connection-title" hidden>
+        <div class="network-heading">
+          <h3 id="connection-title" tabindex="-1">Detalle de conexión</h3>
+          <button type="button" class="quiet-button" id="connection-close" aria-label="Cerrar detalle de conexión">Cerrar</button>
+        </div>
+        <p id="connection-detail" role="status"></p>
+        <p id="connection-time" class="muted"></p>
+        <button type="button" class="quiet-button" id="connection-open">Abrir espacio</button>
+      </section>
+    <section class="activity-progress" aria-labelledby="progress-heading">
+      <div class="progress-heading"><h2 id="progress-heading">Progreso</h2><button type="button" id="activity-clear-filter" class="quiet-button" hidden>Ver todo</button></div>
+      <p id="activity-empty" class="muted">Aquí aparecerán las consultas y acciones que realices durante esta sesión.</p>
+      <div id="activity-feed" aria-live="polite"></div>
+      <dialog id="activity-route" aria-labelledby="activity-route-title">
+        <form method="dialog"><button type="submit" class="quiet-button" autofocus>Cerrar</button></form>
+        <h3 id="activity-route-title"></h3>
+        <p id="activity-route-state"></p>
+        <p id="activity-route-connections" class="muted"></p>
+        <ol id="activity-route-steps"></ol>
+        <button type="button" class="quiet-button" id="activity-route-open">Abrir espacio</button>
+      </dialog>
+    </section>
+    </div>
+  </div>
+  <details id="workflow-panel" class="upcoming" hidden>
+    <summary>Flujos de estudio y trabajo</summary>
+    <form id="workflow-start">
+      <label for="workflow-recipe">Tipo de flujo</label>
+      <select id="workflow-recipe"><option value="estudio">Estudio y repaso</option><option value="trabajo">Trabajo</option></select>
+      <label for="workflow-title">Tema o entregable</label>
+      <input id="workflow-title" required maxlength="120">
+      <label for="workflow-reference">Fuente o referencia local</label>
+      <input id="workflow-reference" required maxlength="800">
+      <button type="submit">Preparar flujo</button>
+    </form>
+    <button type="button" class="quiet-button" id="workflow-refresh">Actualizar flujos</button>
+    <p role="status" id="workflow-status"></p>
+    <div id="workflow-items"></div>
+  </details>
+  <details id="pc-eyes-panel" class="upcoming">
+    <summary>Ojos del PC</summary>
+    <p>Consulta el título y los tipos de controles de una ventana del Bloc de notas. Enfocar la trae al frente en el PC.</p>
+    <button id="pc-eyes-list" type="button" class="quiet-button">Buscar ventanas</button>
+    <label for="pc-eyes-window">Ventana del Bloc de notas</label>
+    <select id="pc-eyes-window" disabled><option value="">Elige una ventana</option></select>
+    <div class="pc-eyes-actions">
+      <button id="pc-eyes-observe" type="button" disabled>Observar ventana</button>
+      <button id="pc-eyes-focus" type="button" class="quiet-button" disabled>Enfocar ventana</button>
+    </div>
+    <p id="pc-eyes-status" role="status" aria-atomic="true">Abre el Bloc de notas en el PC y pulsa Buscar ventanas.</p>
+    <div id="pc-eyes-result" hidden>
+      <h3 id="pc-eyes-title"></h3>
+      <p id="pc-eyes-controls"></p>
+    </div>
+  </details>
+  <section id="eyes-operations" class="upcoming" aria-labelledby="eyes-operations-title" hidden>
+    <h2 id="eyes-operations-title">Consultas de Notebook</h2>
+    <button type="button" id="eyes-history-refresh" class="quiet-button">Actualizar consultas</button>
+    <p id="eyes-history-status" role="status"></p>
+    <div id="eyes-history-items"></div>
+  </section>
+  <details id="eyes-panel" class="upcoming" hidden>
+    <summary>Ojos de Cortana</summary>
+    <form id="eyes-observe">
+      <label for="eyes-target">Página pública de prueba</label><select id="eyes-target"></select>
+      <button type="submit">Leer página</button>
+    </form>
+    <form id="eyes-notebook">
+      <label for="eyes-mode">Destino</label><select id="eyes-mode"><option value="demo">Cuaderno ficticio</option></select>
+      <label for="eyes-question">Pregunta para el cuaderno</label>
+      <textarea id="eyes-question" required maxlength="700"></textarea>
+      <button type="submit">Preparar pregunta</button>
+    </form>
+    <div id="eyes-draft"></div>
+    <p id="eyes-status" role="status"></p>
+    <div id="eyes-result"></div>
+    <details id="eyes-books" hidden>
+      <summary>Crear o vincular cuadernos</summary>
+      <form id="book-register">
+        <label for="book-link-title">Título exacto del cuaderno</label><input id="book-link-title" maxlength="120" required>
+        <label for="book-link-url">Enlace directo de Gemini Notebook</label><input id="book-link-url" type="url" maxlength="240" required>
+        <button type="submit">Agregar a Destino</button>
+      </form>
+      <form id="book-research">
+        <label for="book-topic">Tema público para buscar en Crossref</label><input id="book-topic" maxlength="180" required>
+        <label for="book-title">Título del cuaderno nuevo</label><input id="book-title" maxlength="120" required>
+        <button type="submit">Buscar fuentes académicas</button>
+      </form>
+      <button id="book-sync" type="button" class="quiet-button" hidden>Actualizar cuadernos desde Google</button>
+      <p id="book-status" role="status"></p><div id="book-linked"></div><div id="book-drafts"></div><div id="book-review"></div><div id="book-history"></div>
+    </details>
+  </details>
+</section></main></div>
+<button type="button" class="mobile-action" id="mobile-action" hidden>
+ <svg class="cortana-icon mobile-action-symbol" aria-hidden="true" viewBox="0 0 24 24"><path d="M20 11a8 8 0 1 0-2 6M20 5v6h-6"/></svg>
+ <span class="mobile-action-spinner" aria-hidden="true"></span><span id="mobile-action-label">Actualizar Hoy</span>
+</button>
+<span id="mobile-action-status" class="sr" role="status"></span>
+<dialog id="mobile-tools-sheet" aria-labelledby="mobile-tools-title">
+ <div class="sheet-handle" aria-hidden="true"></div>
+ <div class="section-title"><h2 id="mobile-tools-title">Más espacios</h2><button id="mobile-tools-close" class="quiet-button" type="button" aria-label="Cerrar panel">Cerrar</button></div>
+ <div id="mobile-tools-items"></div>
+</dialog>
+<footer><span>Cortana · Un paso claro cada vez.</span><span>Memoria local sin cifrado propio · No guardes contraseñas.</span></footer></div><dialog id="command-palette" aria-labelledby="command-title" aria-describedby="command-help"><div class="section-title"><h2 id="command-title">¿Qué quieres abrir?</h2><button id="command-close" type="button" class="quiet-button" aria-label="Cerrar comandos">Esc · Cerrar</button></div><p id="command-help" class="muted">Busca un espacio o abre una actividad. Estas acciones no ejecutan comandos del PC.</p><label for="command-search">Buscar acción</label><input id="command-search" type="search" autocomplete="off" placeholder="Agenda, memoria, conversación…"><p id="command-status" role="status" class="muted"></p><div id="command-results"></div></dialog>
+<dialog id="activity-detail" aria-labelledby="activity-detail-title"><div class="section-title"><h2 id="activity-detail-title">Detalle de actividad</h2><button id="activity-detail-close" class="quiet-button" type="button" aria-label="Cerrar detalle">Cerrar</button></div><div id="activity-detail-content" role="status"></div><button id="activity-detail-agenda" type="button">Abrir Agenda</button></dialog></body></html>

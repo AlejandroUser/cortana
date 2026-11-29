@@ -1,0 +1,59 @@
+{
+  "checkedOn": "2026-11-16",
+  "repositories": [
+    {
+      "repo": "microsoft/PyRIT",
+      "commit": "986c890298b25811dbc35e83a2c2ee4e74dae6a6",
+      "branch": "main",
+      "archived": false,
+      "pushedAt": "2026-11-16T02:07:19Z",
+      "license": "MIT",
+      "url": "https://github.com/microsoft/PyRIT"
+    },
+    {
+      "repo": "NVIDIA/garak",
+      "commit": "892779207cbc38f65a738ef9cbdfbc1e83aa0b55",
+      "branch": "main",
+      "archived": false,
+      "pushedAt": "2026-11-06T23:26:29Z",
+      "license": "Apache-2.0",
+      "url": "https://github.com/NVIDIA/garak"
+    },
+    {
+      "repo": "SigmaHQ/pySigma",
+      "commit": "e5221881d5f3d69033b34882fad83864d80db826",
+      "branch": "main",
+      "archived": false,
+      "pushedAt": "2026-11-15T11:33:14Z",
+      "license": "LGPL-2.1",
+      "url": "https://github.com/SigmaHQ/pySigma"
+    },
+    {
+      "repo": "promptfoo/promptfoo",
+      "commit": "f12d1144af0678ce5f88f39a439f4b89378ec5fd",
+      "branch": "main",
+      "archived": false,
+      "pushedAt": "2026-11-16T09:41:50Z",
+      "license": "MIT",
+      "url": "https://github.com/promptfoo/promptfoo"
+    },
+    {
+      "repo": "apache/caldera",
+      "commit": "cb8d6a8160e0f4990af323a7c071d5e8482b42c7",
+      "branch": "master",
+      "archived": false,
+      "pushedAt": "2026-10-12T19:16:34Z",
+      "license": "Apache-2.0",
+      "url": "https://github.com/apache/caldera"
+    },
+    {
+      "repo": "redcanaryco/atomic-red-team",
+      "commit": "a0e3f9bc69fed2fd711bd1f1aa87a40c33482fe6",
+      "branch": "master",
+      "archived": false,
+      "pushedAt": "2026-11-16T11:26:01Z",
+      "license": "MIT",
+      "url": "https://github.com/redcanaryco/atomic-red-team"
+    }
+  ]
+}

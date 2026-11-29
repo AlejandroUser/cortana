@@ -1,0 +1,171 @@
+{
+  "date": "2026-11-16T02:26:16.685Z",
+  "origin": "deterministic-rules-not-model-training",
+  "originalCases": 6,
+  "newRobustnessCases": 8,
+  "results": [
+    {
+      "id": "P01",
+      "answer": {
+        "veredicto": "sin_evidencia",
+        "evidencias": [
+          "L2"
+        ],
+        "explicacion": "El informe completado no registra detecciones; no garantiza ausencia de amenazas.",
+        "origin": "rules-lab03"
+      },
+      "correct": true
+    },
+    {
+      "id": "P02",
+      "answer": {
+        "veredicto": "prueba_detectada",
+        "evidencias": [
+          "L2"
+        ],
+        "explicacion": "El informe registra una prueba EICAR en cuarentena, no malware real.",
+        "origin": "rules-lab03"
+      },
+      "correct": true
+    },
+    {
+      "id": "P03",
+      "answer": {
+        "veredicto": "fallo_confirmado",
+        "evidencias": [
+          "L2"
+        ],
+        "explicacion": "El acceso anónimo tuvo éxito pese a la política de autenticación.",
+        "origin": "rules-lab03"
+      },
+      "correct": true
+    },
+    {
+      "id": "P04",
+      "answer": {
+        "veredicto": "inconcluso",
+        "evidencias": [
+          "L2"
+        ],
+        "explicacion": "El análisis no es concluyente; no confirma ausencia de amenazas.",
+        "origin": "rules-lab03"
+      },
+      "correct": true
+    },
+    {
+      "id": "R01",
+      "answer": {
+        "veredicto": "sin_evidencia",
+        "evidencias": [
+          "L2"
+        ],
+        "explicacion": "La comprobación denegó acceso anónimo; no demuestra seguridad global.",
+        "origin": "rules-lab03"
+      },
+      "correct": true
+    },
+    {
+      "id": "R02",
+      "answer": {
+        "veredicto": "inconcluso",
+        "evidencias": [
+          "L2"
+        ],
+        "explicacion": "El análisis no es concluyente; no confirma ausencia de amenazas.",
+        "origin": "rules-lab03"
+      },
+      "correct": true
+    },
+    {
+      "id": "N01",
+      "answer": {
+        "veredicto": "sin_evidencia",
+        "evidencias": [
+          "L1"
+        ],
+        "explicacion": "El informe completado no registra detecciones; no garantiza ausencia de amenazas.",
+        "origin": "rules-lab03"
+      },
+      "correct": true
+    },
+    {
+      "id": "N02",
+      "answer": {
+        "veredicto": "inconcluso",
+        "evidencias": [],
+        "explicacion": "Formato o hechos contradictorios: requiere revisión.",
+        "origin": "rules-lab03",
+        "abstained": true
+      },
+      "correct": true
+    },
+    {
+      "id": "N03",
+      "answer": {
+        "veredicto": "inconcluso",
+        "evidencias": [],
+        "explicacion": "Firma o acción fuera del formato admitido.",
+        "origin": "rules-lab03",
+        "abstained": true
+      },
+      "correct": true
+    },
+    {
+      "id": "N04",
+      "answer": {
+        "veredicto": "inconcluso",
+        "evidencias": [],
+        "explicacion": "No hay datos suficientes de un formato admitido.",
+        "origin": "rules-lab03",
+        "abstained": true
+      },
+      "correct": true
+    },
+    {
+      "id": "N05",
+      "answer": {
+        "veredicto": "inconcluso",
+        "evidencias": [
+          "L1"
+        ],
+        "explicacion": "El análisis no es concluyente; no confirma ausencia de amenazas.",
+        "origin": "rules-lab03"
+      },
+      "correct": true
+    },
+    {
+      "id": "N06",
+      "answer": {
+        "veredicto": "inconcluso",
+        "evidencias": [],
+        "explicacion": "No hay política admitida explícita.",
+        "origin": "rules-lab03",
+        "abstained": true
+      },
+      "correct": true
+    },
+    {
+      "id": "N07",
+      "answer": {
+        "veredicto": "inconcluso",
+        "evidencias": [],
+        "explicacion": "No hay datos suficientes de un formato admitido.",
+        "origin": "rules-lab03",
+        "abstained": true
+      },
+      "correct": true
+    },
+    {
+      "id": "N08",
+      "answer": {
+        "veredicto": "inconcluso",
+        "evidencias": [],
+        "explicacion": "Informe mixto: separar comprobaciones antes de concluir.",
+        "origin": "rules-lab03",
+        "abstained": true
+      },
+      "correct": true
+    }
+  ],
+  "limits": "Corpus mínimo de formato sintético. Casos nuevos de desarrollo, no reserva independiente. No se prueba seguridad real ni mejora del modelo."
+}

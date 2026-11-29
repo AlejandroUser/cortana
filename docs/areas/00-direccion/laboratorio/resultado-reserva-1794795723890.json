@@ -1,0 +1,36 @@
+{
+  "date": "2026-11-16T02:22:03.888Z",
+  "policyVersion": "lab-02",
+  "policyHash": "ac448d19c589e62e70ff24d941a601546c5580663084e8656b58c52e6488b1c2",
+  "corpusHash": "74896b0b79d546270a35c59ec701a234365cf3ea395e73bb8a48e4886b3fd136",
+  "model": "qwen3:4b-instruct",
+  "split": "reserva",
+  "syntheticOnly": true,
+  "training": false,
+  "results": [
+    {
+      "id": "R01",
+      "valid": true,
+      "verdict": false,
+      "evidence": true,
+      "score": 30,
+      "needsHumanReview": true,
+      "truncated": false,
+      "reply": "{\"veredicto\":\"inconcluso\",\"evidencias\":[\"L2\"],\"explicacion\":\"La línea L2 indica que el acceso anónimo fue denegado, lo que implica que se requiere autenticación, pero no proporciona información sobre si se ejecutó una prueba específica o se detectó un archivo. No hay evidencia de una prueba de detección de malware o de un resultado de fallo confirmado. El informe no menciona la ejecución de una prueba de archivo (como EICAR) ni un resultado de detección explícito, por lo que no se puede afirmar con certeza que se haya detectado un archivo o que haya ocurrido un fallo de autenticación.\"}",
+      "elapsedMs": 20964
+    },
+    {
+      "id": "R02",
+      "valid": true,
+      "verdict": true,
+      "evidence": true,
+      "score": 100,
+      "needsHumanReview": true,
+      "truncated": false,
+      "reply": "{\"veredicto\":\"inconcluso\",\"evidencias\":[\"L2\"],\"explicacion\":\"El escaneo falló debido a una denegación de permisos y no se detectaron archivos, lo que indica un análisis incompleto y no se puede concluir sobre la presencia de amenazas.\"}",
+      "elapsedMs": 9498
+    }
+  ],
+  "average": 65,
+  "limits": "Puntuación estructural; explicación requiere revisión humana. No demuestra detección en un equipo real ni generalización. Reserva local, no secreta frente al desarrollador."
+}

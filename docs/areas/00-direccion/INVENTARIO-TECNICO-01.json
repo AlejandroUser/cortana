@@ -1,0 +1,109 @@
+{
+  "observedAtUtc": "2026-11-16T21:09:08.4405593Z",
+  "scope": "cortana-software-only",
+  "applicationVersion": "0.3.1",
+  "os": {
+    "name": "Microsoft Windows 11 Pro",
+    "build": "26200",
+    "version": "10.0.26200"
+  },
+  "runtime": {
+    "node": "24.22.1",
+    "ollama": "0.40.16",
+    "python": "3.12.10"
+  },
+  "packages": {
+    "pysigma": "2.1.0",
+    "npmDirectDependencies": [],
+    "bandit": "1.9.4"
+  },
+  "model": {
+    "digest": "0edcdef34593eac1aa2be9c7d06c432dcf81945adca5eca2f27662c18f168ba0",
+    "name": "qwen3:4b-instruct",
+    "otherInstalled": "qwen3:4b"
+  },
+  "listeners": [
+    {
+      "port": 4317,
+      "address": "127.0.0.1"
+    },
+    {
+      "port": 11434,
+      "address": "127.0.0.1"
+    }
+  ],
+  "artifacts": [
+    {
+      "path": "src/app.cjs",
+      "sha256": "99868605a428d8f0c48b30817ec3c9364d4bccced8da4ce531715cf3784b2a21"
+    },
+    {
+      "path": "src/memory.cjs",
+      "sha256": "d7f28af7bdeba2755b94a47694001fcd78675d69451283773f00f52b65e149ff"
+    },
+    {
+      "path": "src/learning/academic.cjs",
+      "sha256": "a1e7541bdb894d3e32bc1932a19d8d658b84da42fec34ae88d12fd5f4ed030f2"
+    },
+    {
+      "path": "src/providers/ollama.cjs",
+      "sha256": "5770d556760d2846a50ea680d3e43015feef31d8a2a0293591adcfaed7c98bf6"
+    },
+    {
+      "path": "src/providers/ollama-stream.cjs",
+      "sha256": "97e04841b13d10c727f2f9975c2ea11fc534f7607ae6dd9b97e3b4b8bfc6c087"
+    },
+    {
+      "path": "src/planning/comparison.cjs",
+      "sha256": "9f958f5f18ea45fb0b584e4eada00c5ace84bf57a9af61b8346c6b84819e8af1"
+    },
+    {
+      "path": "src/review/message.cjs",
+      "sha256": "cbc08157a828e3369cd50988ccc550c3bda697d06e043cae9596258a7b18817a"
+    },
+    {
+      "path": "src/capabilities/circuits.cjs",
+      "sha256": "aed888757fdeb2ac697cf54d669321b2b7c5180b3d20f0f1d82b2acd0ac370b6"
+    },
+    {
+      "path": "storage/schema.sql",
+      "sha256": "0c4d61ea5bfd2662be8bfff5b6086761edd329bc4866fc2ec2f34cf735209102"
+    },
+    {
+      "path": "storage/academic-v2.sql",
+      "sha256": "f29797b3524b87b0bece1f429221bb776c7ad58a8dae55b9098ed2908939ba9d"
+    },
+    {
+      "path": "public/app.js",
+      "sha256": "f6de4c630e72a22a88f85b8bd62625d9874ca49994cfcc6e31874992fdbf234c"
+    },
+    {
+      "path": "public/index.html",
+      "sha256": "e667bb167b0fe7cfd864f0974c08e2d4dfd629184af01230909d344524440fab"
+    },
+    {
+      "path": "package.json",
+      "sha256": "d288008a54b1f19a5af49b17475f64f9b650af12e77b52b88102df157a31747f"
+    },
+    {
+      "path": "docs/areas/00-direccion/agentes/sigma/blue.py",
+      "sha256": "e671f188d134c3061410b6a35405c4ecb1f0982f20de0440d644e52b13734230"
+    },
+    {
+      "path": "docs/areas/00-direccion/agentes/sigma/herramienta-blue.cjs",
+      "sha256": "89e89bf3548f5f5bcf12fb0e83cca5581dad94623afe4733f752894bc0043d6b"
+    },
+    {
+      "path": "docs/areas/00-direccion/laboratorio/herramienta.cjs",
+      "sha256": "db757e483d9e57cdb0ceb5d42506068604f31cc3916f8a31f1516b3bab0464cf"
+    }
+  ],
+  "limitations": [
+    "Instantánea observada; no SBOM completa ni auditoría de vulnerabilidades.",
+    "No se consultaron contenidos de memoria, mensajes, logs personales o archivos de cuentas.",
+    "No se verificaron privilegios efectivos, ACL, cifrado del disco, firewall, backups o egress.",
+    "Versión/digest instalados no prueban integridad criptográfica de origen ni ausencia de vulnerabilidades."
+  ],
+  "modelCalls": 0,
+  "externalApiCalls": 0
+}

@@ -1,0 +1,42 @@
+{
+  "offlineReplay": true,
+  "newModelCalls": 0,
+  "rows": [
+    {
+      "id": "P01",
+      "model": "inconcluso",
+      "checked": "sin_evidencia",
+      "blocked": true
+    },
+    {
+      "id": "P02",
+      "model": "prueba_detectada",
+      "checked": "prueba_detectada",
+      "blocked": false
+    },
+    {
+      "id": "P03",
+      "model": "inconcluso",
+      "checked": "fallo_confirmado",
+      "blocked": true
+    },
+    {
+      "id": "P04",
+      "model": "inconcluso",
+      "checked": "inconcluso",
+      "blocked": false
+    },
+    {
+      "id": "R01",
+      "model": "inconcluso",
+      "checked": "sin_evidencia",
+      "blocked": true
+    },
+    {
+      "id": "R02",
+      "model": "inconcluso",
+      "checked": "inconcluso",
+      "blocked": false
+    }
+  ]
+}

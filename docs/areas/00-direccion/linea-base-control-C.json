@@ -1,0 +1,104 @@
+{
+  "date": "2026-11-15",
+  "type": "fixed-context-control",
+  "repetitions": 3,
+  "model": "qwen3:4b-instruct",
+  "node": "v24.22.1",
+  "hardware": {
+    "cpu": "AMD Ryzen 5 5600G with Radeon Graphics         ",
+    "ramBytes": 16505688064
+  },
+  "revision": {
+    "app": "20973fb8155efe852b51f2e24f5c64ce082f1346236b2e50ae3490706d470540",
+    "provider": "dd0af4d91d263789ad183c2af82b13840cee3f3a46b8b63f0651bc50eb773e38",
+    "normalizer": "79ea75e5e46f6da760ae8f48d854b45be9e4de6cfdfdb7b10f317c436d5f45b5"
+  },
+  "options": {
+    "num_ctx": 8192,
+    "num_predict": 700,
+    "temperature": 0.4,
+    "stream": false,
+    "think": false,
+    "keep_alive": "5m"
+  },
+  "quality": "heuristic-only; semantic/manual review not performed",
+  "rows": [
+    {
+      "case": "C",
+      "phase": "first-pattern",
+      "index": 1,
+      "httpMs": 15422.9267,
+      "providerMs": 15419.3407,
+      "status": 200,
+      "metrics": {
+        "totalMs": 15415.8761,
+        "loadMs": 9.6174,
+        "promptEvalMs": 7562.733,
+        "evalMs": 7787.249,
+        "promptTokens": 817,
+        "outputTokens": 55,
+        "tokensPerSecond": 7.0628279640216975
+      },
+      "truncated": false,
+      "characters": 124,
+      "words": 31,
+      "checks": {
+        "nonempty": true,
+        "arithmetic": true,
+        "recall": true
+      }
+    },
+    {
+      "case": "C",
+      "phase": "repeat",
+      "index": 2,
+      "httpMs": 8109.878200000001,
+      "providerMs": 8105.4625,
+      "status": 200,
+      "metrics": {
+        "totalMs": 8103.0043,
+        "loadMs": 8.5233,
+        "promptEvalMs": 142.242,
+        "evalMs": 7938.255,
+        "promptTokens": 817,
+        "outputTokens": 55,
+        "tokensPerSecond": 6.928474834834608
+      },
+      "truncated": false,
+      "characters": 124,
+      "words": 31,
+      "checks": {
+        "nonempty": true,
+        "arithmetic": true,
+        "recall": true
+      }
+    },
+    {
+      "case": "C",
+      "phase": "repeat",
+      "index": 3,
+      "httpMs": 7742.891,
+      "providerMs": 7740.0861,
+      "status": 200,
+      "metrics": {
+        "totalMs": 7737.4221,
+        "loadMs": 8.4549,
+        "promptEvalMs": 136.408,
+        "evalMs": 7579.467,
+        "promptTokens": 817,
+        "outputTokens": 55,
+        "tokensPerSecond": 7.256446924302197
+      },
+      "truncated": false,
+      "characters": 124,
+      "words": 31,
+      "checks": {
+        "nonempty": true,
+        "arithmetic": true,
+        "recall": true
+      }
+    }
+  ],
+  "ollamaVersion": "0.40.16",
+  "modelDigest": "0edcdef34593eac1aa2be9c7d06c432dcf81945adca5eca2f27662c18f168ba0"
+}

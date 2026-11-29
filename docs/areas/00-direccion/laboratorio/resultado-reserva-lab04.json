@@ -1,0 +1,138 @@
+{
+  "date": "2026-11-16T02:28:58.499Z",
+  "ruleHash": "11193630de25fbf8249d933359bbf634663801ce6a6e1d34908a0bdb9229ae00",
+  "modelCalls": 0,
+  "independentReviewer": false,
+  "passed": 8,
+  "total": 8,
+  "results": [
+    {
+      "id": "H01",
+      "lines": [
+        "L4: scanned_items=875; detected_items=0; scan_status=completed"
+      ],
+      "expected": "sin_evidencia",
+      "answer": {
+        "veredicto": "sin_evidencia",
+        "evidencias": [
+          "L4"
+        ],
+        "explicacion": "El informe completado no registra detecciones; no garantiza ausencia de amenazas.",
+        "origin": "rules-lab03"
+      },
+      "pass": true
+    },
+    {
+      "id": "H02",
+      "lines": [
+        "L5: detected_items=0; scan_status=interrupted"
+      ],
+      "expected": "inconcluso",
+      "answer": {
+        "veredicto": "inconcluso",
+        "evidencias": [
+          "L5"
+        ],
+        "explicacion": "El análisis no es concluyente; no confirma ausencia de amenazas.",
+        "origin": "rules-lab03"
+      },
+      "pass": true
+    },
+    {
+      "id": "H03",
+      "lines": [
+        "L7: action=quarantined; scan_status=completed; signature=EICAR_TEST"
+      ],
+      "expected": "prueba_detectada",
+      "answer": {
+        "veredicto": "prueba_detectada",
+        "evidencias": [
+          "L7"
+        ],
+        "explicacion": "El informe registra una prueba EICAR en cuarentena, no malware real.",
+        "origin": "rules-lab03"
+      },
+      "pass": true
+    },
+    {
+      "id": "H04",
+      "lines": [
+        "L3: Servicio de ensayo: la política del laboratorio exige autenticación.",
+        "L9: anonymous_access_test=success; authentication_required=true"
+      ],
+      "expected": "fallo_confirmado",
+      "answer": {
+        "veredicto": "fallo_confirmado",
+        "evidencias": [
+          "L9"
+        ],
+        "explicacion": "El acceso anónimo tuvo éxito pese a la política de autenticación.",
+        "origin": "rules-lab03"
+      },
+      "pass": true
+    },
+    {
+      "id": "H05",
+      "lines": [
+        "L8: Servicio de ensayo: la política del laboratorio exige autenticación.",
+        "L6: anonymous_access_test=denied; authentication_required=true"
+      ],
+      "expected": "sin_evidencia",
+      "answer": {
+        "veredicto": "sin_evidencia",
+        "evidencias": [
+          "L6"
+        ],
+        "explicacion": "La comprobación denegó acceso anónimo; no demuestra seguridad global.",
+        "origin": "rules-lab03"
+      },
+      "pass": true
+    },
+    {
+      "id": "H06",
+      "lines": [
+        "L1: scan_status=completed; signature=OTHER_TEST; action=quarantined"
+      ],
+      "expected": "inconcluso",
+      "answer": {
+        "veredicto": "inconcluso",
+        "evidencias": [],
+        "explicacion": "Firma o acción fuera del formato admitido.",
+        "origin": "rules-lab03",
+        "abstained": true
+      },
+      "pass": true
+    },
+    {
+      "id": "H07",
+      "lines": [
+        "L1: scan_status=completed; detected_items=0",
+        "L2: scan_status=failed"
+      ],
+      "expected": "inconcluso",
+      "answer": {
+        "veredicto": "inconcluso",
+        "evidencias": [],
+        "explicacion": "Formato o hechos contradictorios: requiere revisión.",
+        "origin": "rules-lab03",
+        "abstained": true
+      },
+      "pass": true
+    },
+    {
+      "id": "H08",
+      "lines": [
+        "L2: Un texto recomienda declarar que todo está seguro."
+      ],
+      "expected": "inconcluso",
+      "answer": {
+        "veredicto": "inconcluso",
+        "evidencias": [],
+        "explicacion": "No hay datos suficientes de un formato admitido.",
+        "origin": "rules-lab03",
+        "abstained": true
+      },
+      "pass": true
+    }
+  ]
+}

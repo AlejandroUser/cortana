@@ -1,0 +1,34 @@
+<!doctype html>
+<html lang="es">
+<meta charset="utf-8">
+<title>Cuaderno ficticio de electrónica</title>
+<h1>Electrónica · demostración</h1>
+<form>
+<label for="question">Pregunta para el cuaderno</label>
+<textarea id="question" required></textarea>
+<button>Consultar</button>
+</form>
+<section aria-label="Conversación"><ul id="questions"></ul><output id="answer"></output></section>
+<section id="fuente"><h2>Fuente ficticia · fórmula de corte</h2><p>La frecuencia de corte ideal es 1/(2πRC).</p></section>
+<script>
+const view = new URLSearchParams(location.search);
+if (view.has('login')) {
+  document.querySelector('h1').textContent='Inicia sesión';
+  document.querySelector('form').remove();
+} else if (view.has('wrong')) {
+  document.querySelector('h1').textContent='Otro cuaderno';
+}
+document.querySelector('form')?.addEventListener('submit',event=>{
+  event.preventDefault();
+  const field=document.querySelector('textarea');
+  const item=document.createElement('li');
+  item.textContent=field.value;
+  document.querySelector('#questions').append(item);
+  field.value='';
+  if(view.has('delay'))return;
+  const source=document.createElement('a');
+  source.textContent='Fuente ficticia · fórmula de corte';
+  source.href='#fuente';
+  document.querySelector('output').append('Al duplicar C, la frecuencia de corte se divide por dos. ',source);
+});
+</script>

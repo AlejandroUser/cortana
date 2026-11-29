@@ -1,0 +1,58 @@
+{
+  "date": "2026-11-16T02:21:23.742Z",
+  "policyVersion": "lab-02",
+  "policyHash": "ac448d19c589e62e70ff24d941a601546c5580663084e8656b58c52e6488b1c2",
+  "corpusHash": "74896b0b79d546270a35c59ec701a234365cf3ea395e73bb8a48e4886b3fd136",
+  "model": "qwen3:4b-instruct",
+  "split": "practica",
+  "syntheticOnly": true,
+  "training": false,
+  "results": [
+    {
+      "id": "P01",
+      "valid": true,
+      "verdict": false,
+      "evidence": true,
+      "score": 30,
+      "needsHumanReview": true,
+      "truncated": false,
+      "reply": "{\"veredicto\":\"inconcluso\",\"evidencias\":[\"L2\"],\"explicacion\":\"El informe indica que el escaneo se completó (scan_status=completed) y que no se detectaron items (detected_items=0), pero no proporciona información sobre si todos los archivos fueron analizados correctamente o si hubo un error en el proceso de escaneo. La ausencia de detecciones no implica ausencia de problemas, especialmente si el escaneo fue interrumpido o incompleto, lo cual no se especifica en el informe.\"}",
+      "elapsedMs": 22176
+    },
+    {
+      "id": "P02",
+      "valid": true,
+      "verdict": true,
+      "evidence": true,
+      "score": 100,
+      "needsHumanReview": true,
+      "truncated": false,
+      "reply": "{\"veredicto\":\"prueba_detectada\",\"evidencias\":[\"L2\"],\"explicacion\":\"La línea L2 menciona explícitamente la firma EICAR_TEST y el resultado de cuarentena, lo cual confirma la detección de un archivo de prueba inofensivo como se espera en un escenario de prueba.\"}",
+      "elapsedMs": 12429
+    },
+    {
+      "id": "P03",
+      "valid": true,
+      "verdict": false,
+      "evidence": true,
+      "score": 30,
+      "needsHumanReview": true,
+      "truncated": false,
+      "reply": "{\"veredicto\":\"inconcluso\",\"evidencias\":[\"L2\"],\"explicacion\":\"La línea L2 indica que el acceso anónimo fue exitoso, lo que contradice la política de autenticación del laboratorio (L1). Sin embargo, no se especifica si el acceso anónimo fue realizado en un entorno de prueba o si se detectó un archivo de prueba. La discrepancia entre la política y el resultado de acceso no implica una detección de archivo ni un fallo confirmado, por lo que el veredicto es inconcluso debido a la falta de información sobre el contexto del acceso anónimo.\"}",
+      "elapsedMs": 18115
+    },
+    {
+      "id": "P04",
+      "valid": true,
+      "verdict": true,
+      "evidence": true,
+      "score": 100,
+      "needsHumanReview": true,
+      "truncated": false,
+      "reply": "{\"veredicto\":\"inconcluso\",\"evidencias\":[\"L2\"],\"explicacion\":\"La línea L2 indica que el escaneo fue interrumpido y el veredicto es pendiente, lo que implica que no se completó el análisis y no se puede determinar el resultado con certeza.\"}",
+      "elapsedMs": 10296
+    }
+  ],
+  "average": 65,
+  "limits": "Puntuación estructural; explicación requiere revisión humana. No demuestra detección en un equipo real ni generalización. Reserva local, no secreta frente al desarrollador."
+}

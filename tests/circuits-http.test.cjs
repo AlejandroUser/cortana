@@ -1,0 +1,18 @@
+const test=require('node:test'),assert=require('node:assert/strict');const {randomUUID}=require('node:crypto');const {createApp}=require('../src/app.cjs');
+async function fixture(t,enabled=true){const seen=[];let calls=0;const app=createApp({database:':memory:',enableCircuitTools:enabled,enableAcademic:true,enableStreaming:true,provider:{async generate({messages}){calls++;seen.push(messages);return {reply:'Conversación sintética',truncated:false};},async *generateStream(){calls++;throw Error('Motor no permitido');}},fetcher:async()=>({ok:true,json:async()=>({models:[]})})});await new Promise(r=>app.server.listen(0,'127.0.0.1',r));t.after(()=>new Promise(r=>{app.server.closeAllConnections();app.server.close(r);}));const base='http://127.0.0.1:'+app.server.address().port;const token=(await(await fetch(base)).text()).match(/name="cortana-token" content="([a-f0-9]+)"/)[1];const req=(route,body,headers={})=>fetch(base+route,{method:'POST',headers:{'Content-Type':'application/json','X-Cortana-Token':token,...headers},body:JSON.stringify(body)});return {app,base,req,seen,calls:()=>calls,async ready(){return (await(await fetch(base+'/api/health')).json()).circuitToolsAvailable===true;}};}
+const input={connection:'series',voltageV:5,resistancesOhm:[100,150]};
+test('circuitos HTTP: apagado, validación, token y origen',async t=>{
+ const off=await fixture(t,false);assert.equal((await off.req('/api/tools/circuit',input)).status,404);
+ if(!await (await fixture(t)).ready()){t.skip('backend CIR-01 pendiente');return;}
+ assert.equal((await off.req('/api/chat',{message:'/circuito serie V=5 R=100,150'})).status,409);assert.equal(off.calls(),0);
+ const f=await fixture(t);assert.equal((await f.req('/api/tools/circuit',input,{'X-Cortana-Token':'invalid'})).status,403);assert.equal((await f.req('/api/tools/circuit',input,{Origin:'https://example.com'})).status,403);
+ assert.equal((await f.req('/api/tools/circuit',{...input,path:'NO-USAR'})).status,400);const r=await f.req('/api/tools/circuit',input);assert.equal(r.status,200);const data=await r.json();assert.equal(data.result.totalCurrentA,0.02);assert.equal(data.result.modelCalls,0);assert.equal(typeof data.reply,'string');assert.equal(f.calls(),0);assert.equal(f.app.memory.list().length,0);
+});
+for(const progressive of [false,true])test(`circuitos chat ${progressive?'stream':'JSON'}: sin modelo/memoria, contexto por ámbito`,async t=>{
+ const f=await fixture(t);if(!await f.ready()){t.skip('backend CIR-01 pendiente');return;}
+ const s1=f.app.memory.createSubject('Materia uno sintética'),s2=f.app.memory.createSubject('Materia dos sintética');const session=randomUUID();
+ const route=progressive?'/api/chat/stream':'/api/chat';const response=await f.req(route,{message:'/circuito serie V=5 R=100,150',session,requestId:randomUUID(),academic:{subjectId:s1.id}});assert.equal(response.status,200);
+ const out=progressive?(await response.text()).trim().split('\n').map(JSON.parse).at(-1):await response.json();assert.equal(out.toolResult.totalPowerW,0.1);assert.equal(out.toolResult.modelCalls,0);assert.deepEqual(out.sources,[]);assert.equal(out.contextCommitted,true);assert.equal(f.calls(),0);assert.equal(f.app.memory.list().length,0);
+ await f.req('/api/chat',{message:'Continuar otra materia',session,academic:{subjectId:s2.id}});assert.ok(!JSON.stringify(f.seen[0].filter(m=>m.role!=='system')).includes('/circuito serie'));
+ const calls=f.calls();for(const message of ['/circuito','/circuito serie V=2+3 R=100','/circuito serie V=5 R=100;eval(1)'])assert.equal((await f.req(route,{message,requestId:randomUUID()})).status,400);assert.equal(f.calls(),calls);
+});

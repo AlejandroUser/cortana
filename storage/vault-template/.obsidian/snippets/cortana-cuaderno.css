@@ -1,0 +1,32 @@
+/* Cuaderno vivo, bóveda de Cortana */
+.theme-light {
+  --background-primary: #fdf9f2;
+  --background-primary-alt: #fcf0e4;
+  --background-secondary: #f1e7d9;
+  --background-secondary-alt: #e9dbca;
+  --text-normal: #2a211b;
+  --text-muted: #5c4b40;
+  --text-faint: #69554b;
+  --interactive-accent: #883c29;
+  --text-accent: #823621;
+  --link-color: #823621;
+  --link-color-hover: #622018;
+  --h1-color: #302017;
+  --h2-color: #6e2e20;
+}
+.markdown-preview-view.cortana-inicio h1 {
+  font-family: Georgia, serif;
+  letter-spacing: -.035em;
+  font-size: clamp(2rem, 5vw, 3.2rem);
+}
+.markdown-preview-view.cortana-inicio .callout {
+  border: 1px solid var(--background-modifier-border);
+  border-radius: 14px;
+  padding: 14px 16px;
+}
+.markdown-preview-view.cortana-inicio .callout-title {
+  font-size: 1rem;
+}
+.markdown-preview-view.cortana-inicio .callout-content p {
+  margin-block: .45rem;
+}

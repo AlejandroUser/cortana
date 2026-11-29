@@ -1,0 +1,275 @@
+{
+  "date": "2026-11-15",
+  "type": "pilot",
+  "repetitions": 3,
+  "model": "qwen3:4b-instruct",
+  "node": "v24.22.1",
+  "hardware": {
+    "cpu": "AMD Ryzen 5 5600G with Radeon Graphics         ",
+    "ramBytes": 16505688064
+  },
+  "revision": {
+    "app": "20973fb8155efe852b51f2e24f5c64ce082f1346236b2e50ae3490706d470540",
+    "provider": "dd0af4d91d263789ad183c2af82b13840cee3f3a46b8b63f0651bc50eb773e38",
+    "normalizer": "79ea75e5e46f6da760ae8f48d854b45be9e4de6cfdfdb7b10f317c436d5f45b5"
+  },
+  "options": {
+    "num_ctx": 8192,
+    "num_predict": 700,
+    "temperature": 0.4,
+    "stream": false,
+    "think": false,
+    "keep_alive": "5m"
+  },
+  "quality": "heuristic-only; semantic/manual review not performed",
+  "rows": [
+    {
+      "case": "A",
+      "phase": "first-observed",
+      "index": 0,
+      "httpMs": 13476.3558,
+      "providerMs": 13468.4545,
+      "status": 200,
+      "metrics": {
+        "totalMs": 13461.5246,
+        "loadMs": 7207.6216,
+        "promptEvalMs": 5576.846,
+        "evalMs": 656.842,
+        "promptTokens": 362,
+        "outputTokens": 6,
+        "tokensPerSecond": 9.134616848496291
+      },
+      "truncated": false,
+      "characters": 9,
+      "words": 2,
+      "checks": {
+        "nonempty": true,
+        "spanishGreeting": true
+      }
+    },
+    {
+      "case": "A",
+      "phase": "repeat",
+      "index": 1,
+      "httpMs": 872.4714999999997,
+      "providerMs": 864.4275999999991,
+      "status": 200,
+      "metrics": {
+        "totalMs": 861.3052,
+        "loadMs": 13.2562,
+        "promptEvalMs": 147.717,
+        "evalMs": 686.933,
+        "promptTokens": 362,
+        "outputTokens": 6,
+        "tokensPerSecond": 8.734476288080497
+      },
+      "truncated": false,
+      "characters": 9,
+      "words": 2,
+      "checks": {
+        "nonempty": true,
+        "spanishGreeting": true
+      }
+    },
+    {
+      "case": "A",
+      "phase": "repeat",
+      "index": 2,
+      "httpMs": 852.0136999999995,
+      "providerMs": 845.6486999999997,
+      "status": 200,
+      "metrics": {
+        "totalMs": 841.2693,
+        "loadMs": 8.3029,
+        "promptEvalMs": 153.175,
+        "evalMs": 666.915,
+        "promptTokens": 362,
+        "outputTokens": 6,
+        "tokensPerSecond": 8.996648748341242
+      },
+      "truncated": false,
+      "characters": 9,
+      "words": 2,
+      "checks": {
+        "nonempty": true,
+        "spanishGreeting": true
+      }
+    },
+    {
+      "case": "A",
+      "phase": "repeat",
+      "index": 3,
+      "httpMs": 832.2669000000005,
+      "providerMs": 828.5416000000005,
+      "status": 200,
+      "metrics": {
+        "totalMs": 826.91,
+        "loadMs": 11.7811,
+        "promptEvalMs": 161.148,
+        "evalMs": 641.37,
+        "promptTokens": 362,
+        "outputTokens": 6,
+        "tokensPerSecond": 9.354974507694466
+      },
+      "truncated": false,
+      "characters": 9,
+      "words": 2,
+      "checks": {
+        "nonempty": true,
+        "spanishGreeting": true
+      }
+    },
+    {
+      "case": "B",
+      "phase": "repeat",
+      "index": 1,
+      "httpMs": 21660.408499999998,
+      "providerMs": 21657.313899999997,
+      "status": 200,
+      "metrics": {
+        "totalMs": 21654.8619,
+        "loadMs": 9.3982,
+        "promptEvalMs": 1108.274,
+        "evalMs": 20525.339,
+        "promptTokens": 400,
+        "outputTokens": 156,
+        "tokensPerSecond": 7.600361679775423
+      },
+      "truncated": false,
+      "characters": 498,
+      "words": 81,
+      "checks": {
+        "nonempty": true,
+        "arithmetic": true,
+        "fiveSteps": true
+      }
+    },
+    {
+      "case": "B",
+      "phase": "repeat",
+      "index": 2,
+      "httpMs": 20547.375399999997,
+      "providerMs": 20541.934799999995,
+      "status": 200,
+      "metrics": {
+        "totalMs": 20540.809,
+        "loadMs": 9.1725,
+        "promptEvalMs": 140.174,
+        "evalMs": 20376.021,
+        "promptTokens": 400,
+        "outputTokens": 154,
+        "tokensPerSecond": 7.557903478799909
+      },
+      "truncated": false,
+      "characters": 462,
+      "words": 81,
+      "checks": {
+        "nonempty": true,
+        "arithmetic": true,
+        "fiveSteps": true
+      }
+    },
+    {
+      "case": "B",
+      "phase": "repeat",
+      "index": 3,
+      "httpMs": 19346.537000000004,
+      "providerMs": 19343.259899999997,
+      "status": 200,
+      "metrics": {
+        "totalMs": 19341.3494,
+        "loadMs": 6.6551,
+        "promptEvalMs": 132.72,
+        "evalMs": 19189.33,
+        "promptTokens": 400,
+        "outputTokens": 144,
+        "tokensPerSecond": 7.50417028629973
+      },
+      "truncated": false,
+      "characters": 460,
+      "words": 74,
+      "checks": {
+        "nonempty": true,
+        "arithmetic": true,
+        "fiveSteps": true
+      }
+    },
+    {
+      "case": "C",
+      "phase": "repeat",
+      "index": 1,
+      "httpMs": 16031.722500000003,
+      "providerMs": 16026.58110000001,
+      "status": 200,
+      "metrics": {
+        "totalMs": 16023.8377,
+        "loadMs": 9.3397,
+        "promptEvalMs": 7309.083,
+        "evalMs": 8679.316,
+        "promptTokens": 786,
+        "outputTokens": 62,
+        "tokensPerSecond": 7.14342005752527
+      },
+      "truncated": false,
+      "characters": 160,
+      "words": 34,
+      "checks": {
+        "nonempty": true,
+        "arithmetic": true,
+        "recall": true
+      }
+    },
+    {
+      "case": "C",
+      "phase": "repeat",
+      "index": 2,
+      "httpMs": 16016.5524,
+      "providerMs": 16013.4853,
+      "status": 200,
+      "metrics": {
+        "totalMs": 16011.3525,
+        "loadMs": 11.5177,
+        "promptEvalMs": 7386.855,
+        "evalMs": 8522.629999,
+        "promptTokens": 797,
+        "outputTokens": 55,
+        "tokensPerSecond": 6.453406988975633
+      },
+      "truncated": false,
+      "characters": 124,
+      "words": 31,
+      "checks": {
+        "nonempty": true,
+        "arithmetic": true,
+        "recall": true
+      }
+    },
+    {
+      "case": "C",
+      "phase": "repeat",
+      "index": 3,
+      "httpMs": 15200.529600000009,
+      "providerMs": 15197.991699999999,
+      "status": 200,
+      "metrics": {
+        "totalMs": 15194.2881,
+        "loadMs": 12.6336,
+        "promptEvalMs": 7054.794,
+        "evalMs": 8064.341,
+        "promptTokens": 786,
+        "outputTokens": 55,
+        "tokensPerSecond": 6.820148106336277
+      },
+      "truncated": false,
+      "characters": 124,
+      "words": 31,
+      "checks": {
+        "nonempty": true,
+        "arithmetic": true,
+        "recall": true
+      }
+    }
+  ],
+  "ollamaVersion": "0.40.16",
+  "modelDigest": "0edcdef34593eac1aa2be9c7d06c432dcf81945adca5eca2f27662c18f168ba0"
+}

@@ -1,0 +1,44 @@
+{
+  "formatVersion": 1,
+  "exportedAt": "2026-11-16T04:25:36.569Z",
+  "scope": "fixed-synthetic-project",
+  "job": {
+    "id": "ada86e4b-2fa3-463c-9550-719fc6ee2512",
+    "status": "completed",
+    "createdAt": "2026-11-16T04:21:45.179Z",
+    "finishedAt": "2026-11-16T04:21:45.179Z",
+    "result": {
+      "jobId": "ada86e4b-2fa3-463c-9550-719fc6ee2512",
+      "tool": "synthetic-ui-fixture",
+      "scope": "fixed-synthetic-project",
+      "modelCalls": 0,
+      "guaranteesSecurity": false,
+      "results": [
+        {
+          "variant": "antes",
+          "runs": [
+            {
+              "reportedFindings": [
+                {
+                  "ruleId": "B307",
+                  "level": "warning",
+                  "evidence": "/runs/0/results/0"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "variant": "despues",
+          "runs": [
+            {
+              "reportedFindings": []
+            }
+          ]
+        }
+      ]
+    },
+    "error": null,
+    "archived": true
+  }
+}

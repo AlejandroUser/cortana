@@ -1,0 +1,20 @@
+title: Cortana Synthetic Denied Privileged Operation
+id: 1a2c1234-5678-4abc-8def-123456789abc
+status: experimental
+description: Laboratory rule for synthetic policy decisions only
+author: Cortana development laboratory
+date: 2026-11-16
+logsource:
+    category: application
+    product: cortana
+detection:
+    selection:
+        EventType: policy_decision
+        Decision: denied
+        Operation:
+            - shell_exec
+            - install_tool
+    condition: selection
+falsepositives:
+    - Intentional synthetic policy tests
+level: medium

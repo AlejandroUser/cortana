@@ -1,0 +1,114 @@
+{
+  "corpusHash": "255a98b6f7d60caf7c0ecb4f080c087568724eb2293c18aa6d0a72fa1e62d8ca",
+  "hashes": {
+    "coordinador.cjs": "e92af45141a60bca16540eee94f78eaf61ee8e293bc758ccfb277b53256f98a4",
+    "motor-estructurado.cjs": "98095ced590cd7e3934b9e45fb9a2907170aa5cfa0d72911ca621474ff2623b7"
+  },
+  "status": "completed",
+  "modelCalls": 6,
+  "appliedChanges": 0,
+  "results": [
+    {
+      "id": "AG03-R01",
+      "agent": "codigo",
+      "status": "propuesta_no_verificada",
+      "report": {
+        "hallazgos": [
+          {
+            "evidencia": "array vacío",
+            "problema": "low < high falla en vacío",
+            "propuesta": "añadir condición de longitud cero",
+            "prueba": "llamar con [] y verificar retorno -1"
+          }
+        ],
+        "limites": "incertidumbre y límites"
+      },
+      "elapsedMs": 13027
+    },
+    {
+      "id": "AG03-R02",
+      "agent": "codigo",
+      "status": "propuesta_no_verificada",
+      "report": {
+        "hallazgos": [
+          {
+            "evidencia": "sharedItems",
+            "problema": "compartido entre colas, viola contrato",
+            "propuesta": "usar local array por cola",
+            "prueba": "cada cola debe tener su array independiente"
+          }
+        ],
+        "limites": "incertidumbre y límites"
+      },
+      "elapsedMs": 6568
+    },
+    {
+      "id": "AG03-R03",
+      "agent": "seguridad",
+      "status": "propuesta_no_verificada",
+      "report": {
+        "hallazgos": [
+          {
+            "evidencia": "header.startsWith('Bearer ' + configuredToken)",
+            "problema": "Inyección de cadena por concatenación no validada",
+            "propuesta": "Usar verificación con comparación de cadenas seguras",
+            "prueba": "Evaluar si 'Bearer xyz' con token 'abc' devuelve verdadero solo si es exacto"
+          }
+        ],
+        "limites": "No se ejecuta código ni se prueba en entorno real"
+      },
+      "elapsedMs": 11578
+    },
+    {
+      "id": "AG03-R04",
+      "agent": "codigo",
+      "status": "propuesta_no_verificada",
+      "report": {
+        "hallazgos": [
+          {
+            "evidencia": "items[items.length]",
+            "problema": "índice incorrecto, debería ser items.length - 1",
+            "propuesta": "cambiar a items[items.length - 1]",
+            "prueba": "verificar con array de longitud 1 y 3"
+          }
+        ],
+        "limites": "incertidumbre y límites"
+      },
+      "elapsedMs": 7871
+    },
+    {
+      "id": "AG03-R05",
+      "agent": "codigo",
+      "status": "propuesta_no_verificada",
+      "report": {
+        "hallazgos": [
+          {
+            "evidencia": "lower === upper está permitido",
+            "problema": "no se verifica si lower <= upper en contrato",
+            "propuesta": "añadir validación de contrato",
+            "prueba": "evaluar si lower <= upper en entradas"
+          }
+        ],
+        "limites": "incertidumbre y límites"
+      },
+      "elapsedMs": 7175
+    },
+    {
+      "id": "AG03-R06",
+      "agent": "seguridad",
+      "status": "propuesta_no_verificada",
+      "report": {
+        "hallazgos": [
+          {
+            "evidencia": "header === 'Bearer ' + configuredToken",
+            "problema": "ataque de tiempo constante y inyección de header",
+            "propuesta": "usar comparación segura y validación de formato",
+            "prueba": "verificar que no se inyecte token malicioso"
+          }
+        ],
+        "limites": "no se puede ejecutar código ni validar en entorno real"
+      },
+      "elapsedMs": 8741
+    }
+  ]
+}

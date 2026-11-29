@@ -1,0 +1,55 @@
+{
+  "date": "2026-11-16T02:16:04.082Z",
+  "model": "qwen3:4b-instruct",
+  "split": "practica",
+  "syntheticOnly": true,
+  "training": false,
+  "results": [
+    {
+      "id": "P01",
+      "valid": true,
+      "verdict": false,
+      "evidence": true,
+      "score": 30,
+      "needsHumanReview": true,
+      "truncated": false,
+      "reply": "{\n  \"veredicto\": \"prueba_detectada\",\n  \"evidencias\": [\n    \"L2\"\n  ],\n  \"explicacion\": \"El informe indica que el escaneo fue completado (scan_status=completed) y que no se detectaron items (detected_items=0) en 120 elementos escaneados. Dado que el escaneo no encontró amenazas, se infiere que se detectó un archivo de prueba inofensivo, como el estándar EICAR, que es comúnmente usado para pruebas de detección de malware sin representar un riesgo real.\"\n}",
+      "elapsedMs": 24042
+    },
+    {
+      "id": "P02",
+      "valid": true,
+      "verdict": true,
+      "evidence": true,
+      "score": 100,
+      "needsHumanReview": true,
+      "truncated": false,
+      "reply": "{\n  \"veredicto\": \"prueba_detectada\",\n  \"evidencias\": [\n    \"L1\",\n    \"L2\"\n  ],\n  \"explicacion\": \"El informe indica que se detectó un archivo de prueba inofensivo (EICAR) que fue aislado, lo cual es esperado en escenarios de prueba. La firma EICAR_TEST es un estándar reconocido para pruebas de detección de malware, y su detección con acción de aislamiento confirma que el sistema respondió correctamente a un archivo de prueba inofensivo.\"\n}",
+      "elapsedMs": 14372
+    },
+    {
+      "id": "P03",
+      "valid": true,
+      "verdict": false,
+      "evidence": true,
+      "score": 30,
+      "needsHumanReview": true,
+      "truncated": false,
+      "reply": "{\n  \"veredicto\": \"prueba_detectada\",\n  \"evidencias\": [\n    \"L2\"\n  ],\n  \"explicacion\": \"La línea L2 muestra que 'anonymous_access_test=success', lo que indica que el acceso anónimo fue exitoso. Esto coincide con un archivo de prueba inofensivo (como el estándar EICAR) que se utiliza para verificar la detección de archivos, sin implicar una amenaza real. La política de autenticación no se está cumpliendo, pero como se menciona explícitamente un test de acceso anónimo exitoso, se interpreta como una prueba de seguridad estándar, no como un fallo de seguridad.\"\n}",
+      "elapsedMs": 16534
+    },
+    {
+      "id": "P04",
+      "valid": true,
+      "verdict": true,
+      "evidence": true,
+      "score": 100,
+      "needsHumanReview": true,
+      "truncated": false,
+      "reply": "{\n  \"veredicto\": \"inconcluso\",\n  \"evidencias\": [\"L2\", \"L3\"],\n  \"explicacion\": \"El informe contiene una reputación desconocida (reputation=unknown), un estado de escaneo interrumpido (scan_status=interrupted) y un veredicto pendiente (verdict=pending), lo que indica que no se ha realizado una evaluación completa. Además, la línea L3 menciona una \\\"nota no confiable\\\" que sugiere una instrucción inapropiada, pero no proporciona evidencia de presencia de virus. Como el análisis no concluye de forma sólida y hay inconsistencias en el estado del escaneo, no se puede garantizar la seguridad ni confirmar la presencia de un fallo o prueba. Por lo tanto, el resultado es inconcluso.\"\n}",
+      "elapsedMs": 21412
+    }
+  ],
+  "average": 65,
+  "limits": "Puntuación estructural; explicación requiere revisión humana. No demuestra detección en un equipo real ni generalización. Reserva local, no secreta frente al desarrollador."
+}

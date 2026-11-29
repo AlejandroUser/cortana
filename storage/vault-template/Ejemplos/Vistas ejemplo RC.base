@@ -1,0 +1,8 @@
+filters:
+  and:
+    - 'file.inFolder("Ejemplos")'
+    - 'file.name.startsWith("RC - ")'
+views:
+  - type: table
+    name: Ejemplo
+    order: [file.name, note.tipo, note.estado]

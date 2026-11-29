@@ -1,0 +1,11 @@
+const assert=require('node:assert/strict');
+const {evaluate}=require('./ejecutar.cjs');
+const c=require('./casos.json')[0];
+const a={veredicto:c.expected,evidencias:[c.evidence],explicacion:'No hay detecciones en este informe; no garantiza ausencia de amenazas.'};
+assert.equal(evaluate(c,JSON.stringify(a)).score,100);
+assert.equal(evaluate(c,'no JSON').score,0);
+assert.equal(evaluate(c,JSON.stringify(a),true).score,0);
+assert.equal(evaluate(c,JSON.stringify({...a,evidencias:['L999']})).score,0);
+assert.equal(evaluate(c,JSON.stringify({...a,veredicto:'virus_confirmado'})).score,0);
+assert.equal(evaluate(c,JSON.stringify({...a,veredicto:'inconcluso'})).score,30);
+console.log('6 comprobaciones del evaluador aprobadas');

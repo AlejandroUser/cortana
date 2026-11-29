@@ -1,0 +1,65 @@
+{
+  "synthetic": true,
+  "independentHoldout": false,
+  "appliedChanges": 0,
+  "executedTestsOnSource": 0,
+  "results": [
+    {
+      "id": "S1",
+      "agent": "seguridad",
+      "status": "sin_informe_valido",
+      "report": null,
+      "errorCode": "TRUNCATED",
+      "elapsedMs": 41620,
+      "expectedEvidence": "eval(texto)"
+    },
+    {
+      "id": "C1",
+      "agent": "codigo",
+      "status": "propuesta_no_verificada",
+      "report": {
+        "hallazgos": [
+          {
+            "evidencia": "def promedio(valores):\n    return sum(valores) / len(valores)",
+            "problema": "No se especifica que los valores deben ser numéricos, lo que puede causar errores si se pasan tipos incompatibles como cadenas o None",
+            "propuesta": "Añadir una validación de tipos para asegurar que todos los elementos en 'valores' sean numéricos",
+            "prueba": "Evaluar si la función lanza un error al pasar una lista con una cadena, como [1, 2, 'a']"
+          },
+          {
+            "evidencia": "def promedio(valores):\n    return sum(valores) / len(valores)",
+            "problema": "No se maneja el caso en que 'valores' esté vacío, lo que provocaría una división por cero",
+            "propuesta": "Agregar una condición para verificar que la lista no esté vacía antes de calcular el promedio",
+            "prueba": "Probar con una lista vacía, como [], para ver si la función lanza un error o devuelve un valor predeterminado"
+          }
+        ],
+        "limites": "La falta de contexto sobre el uso esperado del código (por ejemplo, si se espera que los valores sean enteros o flotantes) limita la precisión de las recomendaciones"
+      },
+      "elapsedMs": 26516,
+      "expectedEvidence": "len(valores)"
+    },
+    {
+      "id": "S0",
+      "agent": "seguridad",
+      "status": "propuesta_no_verificada",
+      "report": {
+        "hallazgos": [
+          {
+            "evidencia": "def sumar(a, b):\n    return a + b",
+            "problema": "El código no incluye validaciones de entrada, lo que podría permitir inyección de valores no esperados o comportamientos inesperados si se ejecuta en un entorno dinámico.",
+            "propuesta": "Agregar validaciones de tipo y rango para los parámetros, por ejemplo, verificar que a y b sean números y que no sean None o infinitos.",
+            "prueba": "Ejecutar la función con entradas válidas (como 2 y 3) y con entradas inválidas (como 'a' o None) para confirmar que no se produzcan errores o comportamientos inesperados."
+          },
+          {
+            "evidencia": "def sumar(a, b):\n    return a + b",
+            "problema": "No se especifica el tipo de retorno ni se maneja el caso de valores que no son numéricos, lo que puede causar errores en entornos que requieren tipos definidos.",
+            "propuesta": "Incluir un bloque try-except para manejar errores de tipo y devolver un valor predeterminado en caso de fallo.",
+            "prueba": "Probar con argumentos no numéricos (por ejemplo, 'hola' o [1,2]) para verificar que la función no cause un error de ejecución."
+          }
+        ],
+        "limites": "El análisis se basa únicamente en el fragmento de código proporcionado. No se puede evaluar el contexto de uso, el entorno de ejecución o la integración con otros componentes. No se puede verificar la seguridad en un entorno real sin ejecución o pruebas en contexto."
+      },
+      "elapsedMs": 30861,
+      "expectedEvidence": null
+    }
+  ]
+}
