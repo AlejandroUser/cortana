@@ -1,7 +1,13 @@
 import { DatabaseSync } from 'node:sqlite';
 import { mkdirSync } from 'node:fs';
 import { dirname } from 'node:path';
-import type { AuditLogEntry, DetectionJobRecord, MailAnalysisResult } from '../contracts/types.js';
+import type {
+  AuditLogEntry,
+  BaselineRecord,
+  BenchmarkReport,
+  DetectionJobRecord,
+  MailAnalysisResult,
+} from '../contracts/types.js';
 
 export class DefenderDatabase {
   public readonly db: DatabaseSync;
@@ -15,6 +21,7 @@ export class DefenderDatabase {
       PRAGMA foreign_keys = ON;
       PRAGMA secure_delete = ON;
       PRAGMA journal_mode = WAL;
+      PRAGMA busy_timeout = 5000;
 
       CREATE TABLE IF NOT EXISTS audit_log (
         id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -50,6 +57,27 @@ export class DefenderDatabase {
         provider TEXT NOT NULL,
         payload_json TEXT NOT NULL,
         fetched_at INTEGER NOT NULL
+      );
+
+      CREATE TABLE IF NOT EXISTS posture_baselines (
+        id TEXT PRIMARY KEY,
+        label TEXT NOT NULL,
+        is_active INTEGER NOT NULL DEFAULT 0,
+        created_at TEXT NOT NULL,
+        created_by TEXT NOT NULL,
+        snapshot_sha256 TEXT NOT NULL,
+        sections_status_json TEXT NOT NULL,
+        snapshot_json TEXT NOT NULL
+      );
+      CREATE UNIQUE INDEX IF NOT EXISTS idx_posture_active_baseline
+        ON posture_baselines(is_active) WHERE is_active = 1;
+
+      CREATE TABLE IF NOT EXISTS benchmark_runs (
+        id TEXT PRIMARY KEY,
+        created_at TEXT NOT NULL,
+        passed INTEGER NOT NULL,
+        total_cases INTEGER NOT NULL,
+        summary_json TEXT NOT NULL
       );
     `);
   }
@@ -176,6 +204,72 @@ export class DefenderDatabase {
     this.db
       .prepare('INSERT OR REPLACE INTO ti_cache (ioc_key, provider, payload_json, fetched_at) VALUES (?, ?, ?, ?)')
       .run(iocKey, provider, JSON.stringify(payload), Date.now());
+  }
+
+  public saveActiveBaseline(record: BaselineRecord): void {
+    this.db.exec('BEGIN IMMEDIATE');
+    try {
+      this.db.prepare('UPDATE posture_baselines SET is_active = 0 WHERE is_active = 1').run();
+      this.db
+        .prepare(
+          `INSERT INTO posture_baselines
+           (id, label, is_active, created_at, created_by, snapshot_sha256, sections_status_json, snapshot_json)
+           VALUES (?, ?, 1, ?, ?, ?, ?, ?)`,
+        )
+        .run(
+          record.id,
+          record.label,
+          record.createdAt,
+          record.createdBy,
+          record.snapshotSha256,
+          JSON.stringify(record.sectionsStatus),
+          JSON.stringify(record.snapshot),
+        );
+      this.db.exec('COMMIT');
+    } catch (err) {
+      this.db.exec('ROLLBACK');
+      throw err;
+    }
+  }
+
+  public getActiveBaseline(): BaselineRecord | null {
+    const row = this.db.prepare('SELECT * FROM posture_baselines WHERE is_active = 1 LIMIT 1').get() as
+      | Record<string, unknown>
+      | undefined;
+    if (!row) return null;
+    return {
+      id: String(row.id),
+      label: String(row.label),
+      isActive: Number(row.is_active) === 1,
+      createdAt: String(row.created_at),
+      createdBy: 'local',
+      snapshotSha256: String(row.snapshot_sha256),
+      sectionsStatus: JSON.parse(String(row.sections_status_json)) as BaselineRecord['sectionsStatus'],
+      snapshot: JSON.parse(String(row.snapshot_json)) as BaselineRecord['snapshot'],
+    };
+  }
+
+  public saveBenchmarkRun(report: BenchmarkReport): void {
+    this.db
+      .prepare(
+        `INSERT OR REPLACE INTO benchmark_runs (id, created_at, passed, total_cases, summary_json)
+         VALUES (?, ?, ?, ?, ?)`,
+      )
+      .run(report.id, report.createdAt, report.passed ? 1 : 0, report.totalCases, JSON.stringify(report));
+    this.db
+      .prepare(
+        `DELETE FROM benchmark_runs WHERE id NOT IN (
+           SELECT id FROM benchmark_runs ORDER BY created_at DESC LIMIT 30
+         )`,
+      )
+      .run();
+  }
+
+  public listBenchmarkRuns(limit = 10): BenchmarkReport[] {
+    const rows = this.db
+      .prepare('SELECT summary_json FROM benchmark_runs ORDER BY created_at DESC LIMIT ?')
+      .all(Math.max(1, Math.min(limit, 30))) as Array<{ summary_json: string }>;
+    return rows.map((r) => JSON.parse(r.summary_json) as BenchmarkReport);
   }
 
   public close(): void {

@@ -71,13 +71,113 @@ export interface ListeningPortEntry {
   exposed: boolean;
 }
 
+export type SectionAvailability = 'ok' | 'partial' | 'unknown';
+export type DriftSeverity = 'critical' | 'high' | 'medium' | 'info';
+
 export interface EndpointPostureSnapshot {
   checkedAt: string;
   softwareCount: number;
   software: InstalledSoftwareItem[];
   persistence: PersistenceEntry[];
   listeningPorts: ListeningPortEntry[];
+  sectionsStatus?: {
+    software: SectionAvailability;
+    persistence: SectionAvailability;
+    ports: SectionAvailability;
+  };
   warnings: string[];
+}
+
+export interface SecurityControlsSnapshot {
+  defenderService: boolean | null;
+  defenderRealtime: boolean | null;
+  firewall: FirewallProfile[] | null;
+}
+
+export interface BaselineSnapshot {
+  capturedAt: string;
+  posture: EndpointPostureSnapshot;
+  securityControls: SecurityControlsSnapshot;
+}
+
+export interface BaselineRecord {
+  id: string;
+  label: string;
+  isActive: boolean;
+  createdAt: string;
+  createdBy: 'local';
+  snapshotSha256: string;
+  sectionsStatus: {
+    software: SectionAvailability;
+    persistence: SectionAvailability;
+    ports: SectionAvailability;
+    securityControls: SectionAvailability;
+  };
+  snapshot: BaselineSnapshot;
+}
+
+export interface DriftFinding {
+  section: 'ports' | 'persistence' | 'software' | 'securityControls';
+  kind: 'added' | 'removed' | 'changed';
+  severity: DriftSeverity;
+  key: string;
+  summary: string;
+  before?: unknown;
+  after?: unknown;
+}
+
+export interface DriftReport {
+  checkedAt: string;
+  hasBaseline: boolean;
+  baselineId: string | null;
+  baselineLabel: string | null;
+  baselineCreatedAt: string | null;
+  integrity: 'ok' | 'tampered' | 'none';
+  driftSha256: string | null;
+  counts: { critical: number; high: number; medium: number; info: number };
+  sectionsStatus: {
+    software: SectionAvailability;
+    persistence: SectionAvailability;
+    ports: SectionAvailability;
+    securityControls: SectionAvailability;
+  };
+  warnings: string[];
+  findings: DriftFinding[];
+}
+
+export interface EngineBenchmarkMetrics {
+  engine: 'eml' | 'yara' | 'sigma';
+  tp: number;
+  fp: number;
+  tn: number;
+  fn: number;
+  unknown: number;
+  precision: number;
+  recall: number;
+  fpr: number;
+  p95Ms: number;
+  passed: boolean;
+}
+
+export interface BenchmarkCaseOutcome {
+  id: string;
+  engine: 'eml' | 'yara' | 'sigma';
+  mitre?: string;
+  expected: 'positive' | 'negative' | 'unknown';
+  actual: 'positive' | 'negative' | 'unknown';
+  passed: boolean;
+  durationMs: number;
+  detail?: string;
+}
+
+export interface BenchmarkReport {
+  id: string;
+  createdAt: string;
+  passed: boolean;
+  totalCases: number;
+  thresholds: { minRecall: number; maxFpr: number };
+  engines: EngineBenchmarkMetrics[];
+  failures: BenchmarkCaseOutcome[];
 }
 
 export interface MailFinding {

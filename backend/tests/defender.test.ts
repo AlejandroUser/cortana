@@ -1,10 +1,13 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
 import path from 'node:path';
 import { createDefenderApp } from '../src/server.js';
 import { buildThreatTimeline, correlateScan } from '../src/telemetry/defender.js';
+import { computeDrift, createBaselineRecord } from '../src/telemetry/baseline-drift.js';
 import { defangUrl } from '../src/mail/eml-analyzer.js';
 import { correlateWithInventory } from '../src/radar/threat-radar.js';
+import type { BaselineSnapshot } from '../src/contracts/types.js';
 
 const projectRoot = path.resolve(process.cwd(), '..');
 
@@ -279,5 +282,83 @@ test('Threat Intel Opt-In: exige confirmación, bloquea IPs privadas y cachea en
     assert.equal(fetchCalls, 1);
   } finally {
     close();
+  }
+});
+
+test('Baseline & Drift v1.2: detecta loopback->exposed crítico, HKCU_Run crítico, efímeros info, partial y tampered', () => {
+  const baseSnap: BaselineSnapshot = {
+    capturedAt: '2026-11-29T10:00:00Z',
+    posture: {
+      checkedAt: '2026-11-29T10:00:00Z',
+      softwareCount: 1,
+      software: [{ name: 'AppA', version: '1.0', publisher: 'Pub' }],
+      persistence: [{ source: 'HKCU_Run', name: 'OneDrive', target: 'C:\\OneDrive.exe' }],
+      listeningPorts: [
+        { localAddress: '127.0.0.1', localPort: 4317, pid: 100, processName: 'node', exposed: false },
+      ],
+      sectionsStatus: { software: 'ok', persistence: 'ok', ports: 'ok' },
+      warnings: [],
+    },
+    securityControls: {
+      defenderService: true,
+      defenderRealtime: true,
+      firewall: [{ name: 'Public', enabled: 'True' }],
+    },
+  };
+  const baseline = createBaselineRecord(baseSnap, 'Limpia');
+
+  const driftedSnap: BaselineSnapshot = {
+    capturedAt: '2026-11-29T11:00:00Z',
+    posture: {
+      checkedAt: '2026-11-29T11:00:00Z',
+      softwareCount: 1,
+      software: [{ name: 'AppA', version: '1.0', publisher: 'Pub' }],
+      persistence: [
+        { source: 'HKCU_Run', name: 'OneDrive', target: 'C:\\OneDrive.exe' },
+        { source: 'HKCU_Run', name: 'Rogue', target: 'C:\\Temp\\evil.exe' },
+      ],
+      listeningPorts: [
+        { localAddress: '0.0.0.0', localPort: 4317, pid: 200, processName: 'node', exposed: true },
+        { localAddress: '127.0.0.1', localPort: 54321, pid: 300, processName: 'Code', exposed: false },
+      ],
+      sectionsStatus: { software: 'partial', persistence: 'ok', ports: 'ok' },
+      warnings: [],
+    },
+    securityControls: {
+      defenderService: true,
+      defenderRealtime: false,
+      firewall: [{ name: 'Public', enabled: 'True' }],
+    },
+  };
+
+  const report = computeDrift(baseline, driftedSnap);
+  assert.equal(report.integrity, 'ok');
+  assert.ok(report.findings.some((f) => f.section === 'ports' && f.kind === 'changed' && f.severity === 'critical'));
+  assert.ok(report.findings.some((f) => f.section === 'ports' && f.key.includes('54321') && f.severity === 'info'));
+  assert.ok(report.findings.some((f) => f.section === 'persistence' && f.severity === 'critical'));
+  assert.ok(report.findings.some((f) => f.section === 'securityControls' && f.severity === 'critical'));
+
+  // Integridad alterada -> tampered
+  const tampered = { ...baseline, snapshotSha256: '0'.repeat(64) };
+  const tamperedReport = computeDrift(tampered, driftedSnap);
+  assert.equal(tamperedReport.integrity, 'tampered');
+});
+
+test('Higiene de Corpus Purple Lab: solo dominios RFC 2606 y cero EICAR literal sin segmentar', () => {
+  const labDir = path.join(projectRoot, 'backend', 'tests', 'lab');
+  const files = fs.readdirSync(labDir).filter((f) => f.endsWith('.json'));
+  assert.ok(files.length >= 3, 'Se esperan al menos 3 archivos de corpus en backend/tests/lab/');
+  const eicarFull = 'X5O!P%@AP[4\\PZX54(P^)7CC)7}$EICAR' + '-STANDARD-ANTIVIRUS-TEST-FILE!$H+H*';
+  for (const file of files) {
+    const content = fs.readFileSync(path.join(labDir, file), 'utf8');
+    assert.equal(content.includes(eicarFull), false, `EICAR literal sin segmentar encontrado en ${file}`);
+    const urls = content.match(/https?:\/\/[^\s"'<>\\]+/gi) ?? [];
+    for (const raw of urls) {
+      const host = new URL(raw).hostname.toLowerCase();
+      assert.ok(
+        host.endsWith('.invalid') || host.endsWith('.example') || host.endsWith('.test') || host === '127.0.0.1',
+        `Dominio fuera de RFC 2606 en ${file}: ${host}`,
+      );
+    }
   }
 });

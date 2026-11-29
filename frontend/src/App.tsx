@@ -100,6 +100,39 @@ interface AuditEntry {
   detail: string;
 }
 
+interface DriftReportView {
+  checkedAt: string;
+  hasBaseline: boolean;
+  baselineId: string | null;
+  baselineLabel: string | null;
+  baselineCreatedAt: string | null;
+  integrity: 'ok' | 'tampered' | 'none';
+  counts: { critical: number; high: number; medium: number; info: number };
+  warnings: string[];
+  findings: Array<{ section: string; kind: string; severity: string; key: string; summary: string }>;
+}
+
+interface BenchmarkReportView {
+  id: string;
+  createdAt: string;
+  passed: boolean;
+  totalCases: number;
+  engines: Array<{
+    engine: string;
+    tp: number;
+    fp: number;
+    tn: number;
+    fn: number;
+    unknown: number;
+    precision: number;
+    recall: number;
+    fpr: number;
+    p95Ms: number;
+    passed: boolean;
+  }>;
+  failures: Array<{ id: string; engine: string; expected: string; actual: string }>;
+}
+
 const fmtBool = (v: boolean | null | undefined) => (v === true ? 'Activo' : v === false ? 'Inactivo' : 'Desconocido');
 
 function downloadTextFile(filename: string, content: string, mime: string) {
@@ -129,6 +162,9 @@ export function App() {
   const [confirmScan, setConfirmScan] = useState(false);
   const [loadingStatus, setLoadingStatus] = useState(false);
   const [statusError, setStatusError] = useState('');
+  const [drift, setDrift] = useState<DriftReportView | null>(null);
+  const [confirmBaseline, setConfirmBaseline] = useState(false);
+  const [baselineMsg, setBaselineMsg] = useState('');
 
   const [emlResult, setEmlResult] = useState<MailResult | null>(null);
   const [mailHistory, setMailHistory] = useState<MailResult[]>([]);
@@ -148,17 +184,21 @@ export function App() {
   const [detectionError, setDetectionError] = useState('');
   const [yaraResult, setYaraResult] = useState<YaraResult | null>(null);
   const [yaraRunning, setYaraRunning] = useState(false);
+  const [benchmark, setBenchmark] = useState<BenchmarkReportView | null>(null);
+  const [benchmarkRunning, setBenchmarkRunning] = useState(false);
 
   const loadPosture = useCallback(async () => {
     setLoadingStatus(true);
     setStatusError('');
     try {
-      const [st, po] = await Promise.all([
+      const [st, po, dr] = await Promise.all([
         apiGet<DefenderStatus>('/api/telemetry/status'),
         apiGet<EndpointPosture>('/api/telemetry/posture').catch(() => null),
+        apiGet<DriftReportView>('/api/telemetry/drift').catch(() => null),
       ]);
       setStatus(st);
       setPosture(po);
+      setDrift(dr);
     } catch (e) {
       setStatusError(e instanceof Error ? e.message : 'No se pudo consultar telemetría.');
     } finally {
@@ -195,12 +235,14 @@ export function App() {
   const loadDetection = useCallback(async () => {
     setDetectionError('');
     try {
-      const [j, a] = await Promise.all([
+      const [j, a, bm] = await Promise.all([
         apiGet<{ items: DetectionJob[] }>('/api/detection/jobs'),
         apiGet<{ items: AuditEntry[] }>('/api/audit'),
+        apiGet<{ latest: BenchmarkReportView | null }>('/api/detection/benchmark').catch(() => ({ latest: null })),
       ]);
       setJobs(j.items);
       setAudit(a.items);
+      setBenchmark(bm.latest);
     } catch (e) {
       setDetectionError(e instanceof Error ? e.message : 'No se pudo cargar historial de detección/auditoría.');
     }
@@ -331,11 +373,40 @@ export function App() {
     }
   };
 
+  const handleApproveBaseline = async () => {
+    setBaselineMsg('');
+    try {
+      const res = await apiPost<{ baseline: { label: string; snapshotSha256: string } }>('/api/telemetry/baseline', {
+        confirmed: true,
+        label: 'Línea base aprobada',
+      });
+      setBaselineMsg(`Línea base guardada (${res.baseline.snapshotSha256.slice(0, 12)}…)`);
+      setConfirmBaseline(false);
+      await loadPosture();
+    } catch (e) {
+      setBaselineMsg(e instanceof Error ? e.message : 'Error guardando línea base.');
+    }
+  };
+
+  const handleRunBenchmark = async () => {
+    setBenchmarkRunning(true);
+    setDetectionError('');
+    try {
+      const res = await apiPost<BenchmarkReportView>('/api/detection/benchmark', {});
+      setBenchmark(res);
+      await loadDetection();
+    } catch (e) {
+      setDetectionError(e instanceof Error ? e.message : 'Error ejecutando benchmark Purple Team.');
+    } finally {
+      setBenchmarkRunning(false);
+    }
+  };
+
   return (
     <div className="soc-shell">
       <header className="soc-header">
         <div>
-          <span className="soc-badge">ZERO-TRUST LOCAL · v1.1</span>
+          <span className="soc-badge">ZERO-TRUST LOCAL · v1.2</span>
           <h1>Cortana Defender · SOC</h1>
         </div>
         <nav className="soc-nav" aria-label="Secciones SOC">
@@ -440,6 +511,59 @@ export function App() {
                         </div>
                       </div>
                     ))}
+                  </div>
+                  <div className="action-box">
+                    <h3>Baseline & Drift</h3>
+                    {drift?.hasBaseline ? (
+                      <p className="muted">
+                        Integridad: <strong>{drift.integrity}</strong> · Críticos:{' '}
+                        <strong>{drift.counts.critical}</strong> · Altos: <strong>{drift.counts.high}</strong> · Medios:{' '}
+                        <strong>{drift.counts.medium}</strong>
+                      </p>
+                    ) : (
+                      <p className="muted">Sin línea base aprobada todavía.</p>
+                    )}
+                    {drift?.findings && drift.findings.length > 0 && (
+                      <div className="scroll-list">
+                        {drift.findings.slice(0, 8).map((f, idx) => (
+                          <div key={idx} className="list-row">
+                            <span
+                              className={`risk-pill ${
+                                f.severity === 'critical'
+                                  ? 'risk-crítico'
+                                  : f.severity === 'high'
+                                    ? 'risk-alto'
+                                    : f.severity === 'medium'
+                                      ? 'risk-medio'
+                                      : 'risk-bajo'
+                              }`}
+                            >
+                              {f.severity}
+                            </span>
+                            <div>
+                              <strong>{f.section} ({f.kind})</strong>
+                              <div className="mono">{f.summary}</div>
+                            </div>
+                          </div>
+                        ))}
+                      </div>
+                    )}
+                    <label className="check-row">
+                      <input
+                        type="checkbox"
+                        checked={confirmBaseline}
+                        onChange={(e) => setConfirmBaseline(e.target.checked)}
+                      />
+                      Confirmo aprobar la postura actual como línea base limpia
+                    </label>
+                    <button
+                      className="btn-secondary"
+                      disabled={!confirmBaseline}
+                      onClick={() => void handleApproveBaseline()}
+                    >
+                      Aprobar Línea Base Actual
+                    </button>
+                    {baselineMsg && <p className="muted">{baselineMsg}</p>}
                   </div>
                 </>
               ) : (
@@ -649,7 +773,36 @@ export function App() {
             </article>
 
             <article className="card">
-              <h2>Registro de Auditoría Local</h2>
+              <div className="card-head">
+                <h2>Laboratorio Purple Team & Benchmark</h2>
+                <button className="btn-primary" onClick={() => void handleRunBenchmark()} disabled={benchmarkRunning}>
+                  {benchmarkRunning ? 'Evaluando…' : 'Ejecutar Benchmark'}
+                </button>
+              </div>
+              {benchmark ? (
+                <div className="result-box">
+                  <p>
+                    <span className={`risk-pill ${benchmark.passed ? 'risk-bajo' : 'risk-alto'}`}>
+                      {benchmark.passed ? 'GATE PASS' : 'GATE FAIL'}
+                    </span>{' '}
+                    <strong>{benchmark.totalCases} casos</strong> · {benchmark.createdAt}
+                  </p>
+                  {benchmark.engines.map((eng) => (
+                    <div key={eng.engine} className="list-row">
+                      <span className={`risk-pill ${eng.passed ? 'risk-bajo' : 'risk-alto'}`}>
+                        {eng.engine.toUpperCase()}
+                      </span>
+                      <div className="mono">
+                        Precision {(eng.precision * 100).toFixed(0)}% · Recall {(eng.recall * 100).toFixed(0)}% · FPR{' '}
+                        {(eng.fpr * 100).toFixed(1)}% · p95 {eng.p95Ms.toFixed(1)}ms (TP={eng.tp} FP={eng.fp} UNK={eng.unknown})
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              ) : (
+                <p className="muted">Sin corridas de benchmark registradas todavía.</p>
+              )}
+              <h3>Registro de Auditoría Local</h3>
               <div className="scroll-list">
                 {audit.map((row) => (
                   <div key={row.id} className="list-row">

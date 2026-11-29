@@ -1,6 +1,7 @@
 ﻿param(
-    [ValidateSet('start', 'mobile', 'desktop', 'doctor', 'test')]
-    [string]$Action = 'start'
+    [ValidateSet('start', 'mobile', 'desktop', 'doctor', 'test', 'benchmark')]
+    [string]$Action = 'start',
+    [switch]$NoPersist
 )
 $ErrorActionPreference = 'Stop'
 $Root = Split-Path -Parent $PSScriptRoot
@@ -35,6 +36,15 @@ switch ($Action) {
         python -m unittest discover -s "$Root\backend\src\detection\python" -p "*_test.py" -v
         Push-Location "$Root\frontend"
         try { npx tsc --noEmit; npm run build } finally { Pop-Location }
+    }
+    'benchmark' {
+        Push-Location "$Root\backend"
+        try {
+            $argsList = @('tsx', 'src/detection/benchmark-runner.ts')
+            if ($NoPersist) { $argsList += '--no-persist' }
+            & npx @argsList
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+        } finally { Pop-Location }
     }
     'desktop' {
         $exe = "$Root\.local\desktop\CortanaDefender.exe"

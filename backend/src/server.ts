@@ -5,13 +5,15 @@ import { Hono } from 'hono';
 import { DefenderDatabase } from './storage/db.js';
 import { limitJsonPayload, requireSessionToken, zeroTrustHeaders } from './security/middleware.js';
 import { createTelemetryService, type TelemetryService } from './telemetry/defender.js';
+import { computeDrift, createBaselineRecord } from './telemetry/baseline-drift.js';
 import { createEmlAnalyzer } from './mail/eml-analyzer.js';
 import { reviewSuspiciousMessage } from './mail/message-review.js';
 import { createThreatRadar } from './radar/threat-radar.js';
 import { createThreatIntelService, type ThreatIntelConfig } from './radar/threat-intel.js';
 import { createSigmaRunner } from './detection/sigma-runner.js';
 import { createYaraRunner } from './detection/yara-runner.js';
-import type { YaraScanResult } from './contracts/types.js';
+import { runPurpleBenchmark } from './detection/benchmark-runner.js';
+import type { BaselineSnapshot, YaraScanResult } from './contracts/types.js';
 
 export interface CreateDefenderAppOptions {
   projectRoot: string;
@@ -48,7 +50,7 @@ export function createDefenderApp(options: CreateDefenderAppOptions) {
   app.get('/api/health', (c) =>
     c.json({
       application: 'cortana-defender',
-      version: '1.1.0',
+      version: '1.2.0',
       mode: 'local-zero-trust',
       windowsTelemetryAvailable: isWindows,
       sigmaEngineAvailable: fs.existsSync(path.join(projectRoot, 'backend', 'src', 'detection', 'python', 'campana_blue.py')),
@@ -103,6 +105,94 @@ export function createDefenderApp(options: CreateDefenderAppOptions) {
       const message = err instanceof Error ? err.message : 'Windows no aceptó la solicitud.';
       db.recordAudit('local', 'telemetry.quickscan', status === 400 ? 'denied' : 'error', message);
       return c.json({ error: message }, status as 400 | 409 | 503);
+    }
+  });
+
+  api.get('/telemetry/baseline', (c) => {
+    const active = db.getActiveBaseline();
+    if (!active) return c.json({ baseline: null });
+    return c.json({
+      baseline: {
+        id: active.id,
+        label: active.label,
+        createdAt: active.createdAt,
+        createdBy: active.createdBy,
+        snapshotSha256: active.snapshotSha256,
+        sectionsStatus: active.sectionsStatus,
+      },
+    });
+  });
+
+  api.post('/telemetry/baseline', limitJsonPayload(2048), async (c) => {
+    if (!isWindows) return c.json({ error: 'Línea base disponible solo en Windows.' }, 503);
+    const body = c.get('jsonBody') as { confirmed?: boolean; label?: string };
+    if (body.confirmed !== true) {
+      db.recordAudit('local', 'telemetry.baseline.approve', 'denied', 'missing_confirmation');
+      return c.json({ error: 'Confirma explícitamente para aprobar la línea base.' }, 400);
+    }
+    try {
+      const [statusSnap, postureSnap] = await Promise.all([telemetry.readStatus(), telemetry.readPosture()]);
+      const snapshot: BaselineSnapshot = {
+        capturedAt: new Date().toISOString(),
+        posture: postureSnap,
+        securityControls: {
+          defenderService: statusSnap.defender?.service ?? null,
+          defenderRealtime: statusSnap.defender?.realtime ?? null,
+          firewall: statusSnap.firewall ?? null,
+        },
+      };
+      const record = createBaselineRecord(snapshot, body.label);
+      db.saveActiveBaseline(record);
+      db.recordAudit(
+        'local',
+        'telemetry.baseline.approve',
+        'ok',
+        `id=${record.id} sha256=${record.snapshotSha256.slice(0, 16)}`,
+      );
+      return c.json(
+        {
+          baseline: {
+            id: record.id,
+            label: record.label,
+            createdAt: record.createdAt,
+            createdBy: record.createdBy,
+            snapshotSha256: record.snapshotSha256,
+            sectionsStatus: record.sectionsStatus,
+          },
+        },
+        201,
+      );
+    } catch {
+      return c.json({ error: 'No se pudo capturar la postura actual para la línea base.' }, 503);
+    }
+  });
+
+  api.get('/telemetry/drift', async (c) => {
+    if (!isWindows) return c.json({ error: 'Drift disponible solo en Windows.' }, 503);
+    try {
+      const active = db.getActiveBaseline();
+      const [statusSnap, postureSnap] = await Promise.all([telemetry.readStatus(), telemetry.readPosture()]);
+      const current: BaselineSnapshot = {
+        capturedAt: new Date().toISOString(),
+        posture: postureSnap,
+        securityControls: {
+          defenderService: statusSnap.defender?.service ?? null,
+          defenderRealtime: statusSnap.defender?.realtime ?? null,
+          firewall: statusSnap.firewall ?? null,
+        },
+      };
+      const report = computeDrift(active, current);
+      if (report.counts.critical > 0 || report.integrity === 'tampered') {
+        db.recordAudit(
+          'local',
+          'telemetry.drift.critical',
+          'ok',
+          `integrity=${report.integrity} critical=${report.counts.critical} sha=${report.driftSha256?.slice(0, 12) ?? 'none'}`,
+        );
+      }
+      return c.json(report);
+    } catch {
+      return c.json({ error: 'No se pudo calcular el drift actual.' }, 503);
     }
   });
 
@@ -179,6 +269,36 @@ export function createDefenderApp(options: CreateDefenderAppOptions) {
       const message = err instanceof Error ? err.message : 'Error ejecutando YARA-X.';
       db.recordAudit('local', 'detection.yara', 'error', message);
       return c.json({ error: message }, status as 400 | 409 | 413 | 500);
+    }
+  });
+
+  let benchmarkRunning = false;
+
+  api.get('/detection/benchmark', (c) => {
+    const history = db.listBenchmarkRuns(10);
+    return c.json({ latest: history[0] ?? null, history });
+  });
+
+  api.post('/detection/benchmark', limitJsonPayload(1024), async (c) => {
+    if (benchmarkRunning) {
+      return c.json({ error: 'Ya hay una corrida de benchmark en curso.' }, 409);
+    }
+    benchmarkRunning = true;
+    try {
+      const report = await runPurpleBenchmark({ projectRoot, db, persist: true });
+      db.recordAudit(
+        'local',
+        'detection.benchmark',
+        report.passed ? 'ok' : 'error',
+        `passed=${report.passed} cases=${report.totalCases} failures=${report.failures.length}`,
+      );
+      return c.json(report);
+    } catch (err) {
+      const message = err instanceof Error ? err.message : 'Error ejecutando benchmark Purple Team.';
+      db.recordAudit('local', 'detection.benchmark', 'error', message);
+      return c.json({ error: message }, 500);
+    } finally {
+      benchmarkRunning = false;
     }
   });
 

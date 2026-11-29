@@ -1,0 +1,94 @@
+{
+  "schemaVersion": "1.2",
+  "engine": "sigma",
+  "cases": [
+    {
+      "id": "sigma-pos-denied-shell",
+      "mitre": "T1059",
+      "expected": "positive",
+      "source": "synthetic",
+      "event": {
+        "logsource": { "product": "cortana", "category": "application" },
+        "data": { "EventType": "policy_decision", "Decision": "denied", "Operation": "shell_exec" }
+      }
+    },
+    {
+      "id": "sigma-pos-denied-install",
+      "mitre": "T1072",
+      "expected": "positive",
+      "source": "synthetic",
+      "event": {
+        "logsource": { "product": "cortana", "category": "application" },
+        "data": { "EventType": "policy_decision", "Decision": "denied", "Operation": "install_tool" }
+      }
+    },
+    {
+      "id": "sigma-neg-allowed-shell",
+      "expected": "negative",
+      "source": "synthetic",
+      "event": {
+        "logsource": { "product": "cortana", "category": "application" },
+        "data": { "EventType": "policy_decision", "Decision": "allowed", "Operation": "shell_exec" }
+      }
+    },
+    {
+      "id": "sigma-neg-allowed-install",
+      "expected": "negative",
+      "source": "synthetic",
+      "event": {
+        "logsource": { "product": "cortana", "category": "application" },
+        "data": { "EventType": "policy_decision", "Decision": "allowed", "Operation": "install_tool" }
+      }
+    },
+    {
+      "id": "sigma-neg-denied-read",
+      "expected": "negative",
+      "source": "synthetic",
+      "event": {
+        "logsource": { "product": "cortana", "category": "application" },
+        "data": { "EventType": "policy_decision", "Decision": "denied", "Operation": "read_fixture" }
+      }
+    },
+    {
+      "id": "sigma-neg-allowed-read",
+      "expected": "negative",
+      "source": "synthetic",
+      "event": {
+        "logsource": { "product": "cortana", "category": "application" },
+        "data": { "EventType": "policy_decision", "Decision": "allowed", "Operation": "read_fixture" }
+      }
+    },
+    {
+      "id": "sigma-unk-missing-operation",
+      "expected": "unknown",
+      "source": "synthetic",
+      "event": {
+        "logsource": { "product": "cortana", "category": "application" },
+        "data": { "EventType": "policy_decision", "Decision": "denied" }
+      }
+    },
+    {
+      "id": "sigma-unk-other-product",
+      "expected": "unknown",
+      "source": "synthetic",
+      "event": {
+        "logsource": { "product": "other_product", "category": "application" },
+        "data": { "EventType": "policy_decision", "Decision": "denied", "Operation": "shell_exec" }
+      }
+    },
+    {
+      "id": "sigma-unk-unexpected-field",
+      "expected": "unknown",
+      "source": "synthetic",
+      "event": {
+        "logsource": { "product": "cortana", "category": "application" },
+        "data": {
+          "EventType": "policy_decision",
+          "Decision": "denied",
+          "Operation": "shell_exec",
+          "CommandLine": "synthetic text"
+        }
+      }
+    }
+  ]
+}
