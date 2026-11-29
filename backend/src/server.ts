@@ -157,9 +157,9 @@ export function createDefenderApp(options: CreateDefenderAppOptions) {
   // Serve built React SOC frontend with per-process token injected into meta tag and full Zero-Trust headers
   const resolvedDist = path.resolve(frontendDist);
   app.get('*', (c) => {
-    const reqPath = c.req.path === '/' ? '/index.html' : c.req.path;
-    const safeRel = path.normalize(reqPath).replace(/^(\.\.(\/|\\|$))+/, '');
-    const fullPath = path.resolve(frontendDist, safeRel);
+    const reqPath = c.req.path === '/' ? 'index.html' : c.req.path.replace(/^[/\\]+/, '');
+    const safeRel = path.normalize(reqPath).replace(/^(\.\.(\/|\\|$))+/, '').replace(/^[/\\]+/, '');
+    const fullPath = path.resolve(resolvedDist, safeRel);
     if (fullPath !== resolvedDist && !fullPath.startsWith(resolvedDist + path.sep)) {
       return c.json({ error: 'Ruta no permitida.' }, 403);
     }
