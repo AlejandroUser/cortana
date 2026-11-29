@@ -63,11 +63,20 @@ export interface PersistenceEntry {
   target: string;
 }
 
+export interface ListeningPortEntry {
+  localAddress: string;
+  localPort: number;
+  pid: number;
+  processName: string;
+  exposed: boolean;
+}
+
 export interface EndpointPostureSnapshot {
   checkedAt: string;
   softwareCount: number;
   software: InstalledSoftwareItem[];
   persistence: PersistenceEntry[];
+  listeningPorts: ListeningPortEntry[];
   warnings: string[];
 }
 
@@ -84,6 +93,38 @@ export interface MailAttachmentInfo {
   size: number;
   sha256: string;
   suspicious: boolean;
+  yaraStatus?: 'match' | 'no_match' | 'unknown';
+  yaraRules?: string[];
+}
+
+export interface YaraRuleMatch {
+  rule: string;
+  description: string;
+  severity: string;
+  category: string;
+}
+
+export interface YaraScanResult {
+  status: 'match' | 'no_match' | 'unknown';
+  reason?: string;
+  sizeBytes: number;
+  sha256: string | null;
+  rulesLoaded?: number;
+  matches: YaraRuleMatch[];
+  engine: 'yara-x';
+}
+
+export interface ThreatIntelLookupResult {
+  ioc: string;
+  type: 'sha256' | 'domain' | 'ip';
+  provider: 'virustotal' | 'abuseipdb' | 'none';
+  status: 'ok' | 'not_configured' | 'not_found' | 'error';
+  cached: boolean;
+  maliciousCount?: number;
+  suspiciousCount?: number;
+  abuseConfidenceScore?: number;
+  summary: string;
+  checkedAt: string;
 }
 
 export interface MailAnalysisResult {

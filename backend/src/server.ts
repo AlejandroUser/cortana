@@ -8,7 +8,10 @@ import { createTelemetryService, type TelemetryService } from './telemetry/defen
 import { createEmlAnalyzer } from './mail/eml-analyzer.js';
 import { reviewSuspiciousMessage } from './mail/message-review.js';
 import { createThreatRadar } from './radar/threat-radar.js';
+import { createThreatIntelService, type ThreatIntelConfig } from './radar/threat-intel.js';
 import { createSigmaRunner } from './detection/sigma-runner.js';
+import { createYaraRunner } from './detection/yara-runner.js';
+import type { YaraScanResult } from './contracts/types.js';
 
 export interface CreateDefenderAppOptions {
   projectRoot: string;
@@ -16,6 +19,8 @@ export interface CreateDefenderAppOptions {
   telemetry?: TelemetryService;
   fetcher?: typeof fetch;
   runSigmaWorker?: () => Promise<Record<string, unknown>>;
+  scanYaraOverride?: (data: Buffer) => Promise<YaraScanResult>;
+  tiConfigOverride?: ThreatIntelConfig;
 }
 
 export function createDefenderApp(options: CreateDefenderAppOptions) {
@@ -23,8 +28,15 @@ export function createDefenderApp(options: CreateDefenderAppOptions) {
   const db = new DefenderDatabase(options.dbPath ?? path.join(projectRoot, 'data', 'cortana-defender.sqlite'));
   const token = randomBytes(32).toString('hex');
   const telemetry = options.telemetry ?? createTelemetryService(projectRoot);
-  const analyzeEml = createEmlAnalyzer(db);
+  const yara = createYaraRunner({ projectRoot, scanOverride: options.scanYaraOverride });
+  const analyzeEml = createEmlAnalyzer(db, { scanAttachment: (buf) => yara.scanBuffer(buf) });
   const queryRadar = createThreatRadar({ fetcher: options.fetcher });
+  const threatIntel = createThreatIntelService({
+    projectRoot,
+    db,
+    fetcher: options.fetcher,
+    configOverride: options.tiConfigOverride,
+  });
   const sigma = createSigmaRunner({ projectRoot, db, runWorker: options.runSigmaWorker });
   const isWindows = process.platform === 'win32' || Boolean(options.telemetry);
   const frontendDist = path.join(projectRoot, 'frontend', 'dist');
@@ -36,10 +48,12 @@ export function createDefenderApp(options: CreateDefenderAppOptions) {
   app.get('/api/health', (c) =>
     c.json({
       application: 'cortana-defender',
-      version: '1.0.0',
+      version: '1.1.0',
       mode: 'local-zero-trust',
       windowsTelemetryAvailable: isWindows,
       sigmaEngineAvailable: fs.existsSync(path.join(projectRoot, 'backend', 'src', 'detection', 'python', 'campana_blue.py')),
+      yaraEngineAvailable: fs.existsSync(path.join(projectRoot, 'backend', 'src', 'detection', 'python', 'yara_scanner.py')),
+      threatIntelMode: threatIntel.status().mode,
     }),
   );
 
@@ -135,7 +149,7 @@ export function createDefenderApp(options: CreateDefenderAppOptions) {
     return c.json({ sources, correlatedSoftwareCount: software.length });
   });
 
-  // 4. Deterministic Detection Engine (pySigma)
+  // 4. Deterministic Detection Engines (pySigma & YARA-X)
   api.get('/detection/jobs', (c) => c.json({ items: sigma.listJobs() }));
 
   api.post('/detection/sigma', limitJsonPayload(4096), async (c) => {
@@ -149,7 +163,48 @@ export function createDefenderApp(options: CreateDefenderAppOptions) {
     }
   });
 
-  // 5. Immutable Audit Log
+  api.post('/detection/yara', limitJsonPayload(2_900_000), async (c) => {
+    try {
+      const body = c.get('jsonBody') as { data?: string; filename?: string };
+      const result = await yara.scanBase64(body.data ?? '', body.filename);
+      db.recordAudit(
+        'local',
+        'detection.yara',
+        'ok',
+        `file=${result.filename} status=${result.status} matches=${result.matches.length}`,
+      );
+      return c.json(result);
+    } catch (err) {
+      const status = (err as { status?: number })?.status ?? 500;
+      const message = err instanceof Error ? err.message : 'Error ejecutando YARA-X.';
+      db.recordAudit('local', 'detection.yara', 'error', message);
+      return c.json({ error: message }, status as 400 | 409 | 413 | 500);
+    }
+  });
+
+  // 5. Opt-In Threat Intelligence (Zero-Leakage, SQLite 24h Cache)
+  api.get('/intel/status', (c) => c.json(threatIntel.status()));
+
+  api.post('/intel/lookup', limitJsonPayload(4096), async (c) => {
+    try {
+      const body = c.get('jsonBody') as { ioc?: string; type?: 'sha256' | 'domain' | 'ip'; confirmed?: boolean };
+      const result = await threatIntel.lookup(body);
+      db.recordAudit(
+        'local',
+        'intel.lookup',
+        result.status === 'error' ? 'error' : 'ok',
+        `type=${result.type} status=${result.status} cached=${result.cached}`,
+      );
+      return c.json(result);
+    } catch (err) {
+      const status = (err as { status?: number })?.status ?? 400;
+      const message = err instanceof Error ? err.message : 'Consulta Threat Intel rechazada.';
+      db.recordAudit('local', 'intel.lookup', 'denied', message);
+      return c.json({ error: message }, status as 400 | 500);
+    }
+  });
+
+  // 6. Immutable Audit Log
   api.get('/audit', (c) => c.json({ items: db.listAudit(60) }));
 
   app.route('/api', api);

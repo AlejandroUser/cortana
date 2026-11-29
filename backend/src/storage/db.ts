@@ -163,6 +163,21 @@ export class DefenderDatabase {
     };
   }
 
+  public getTiCache(iocKey: string, maxAgeMs = 24 * 60 * 60 * 1000): { provider: string; payload: unknown; fetchedAt: number } | null {
+    const row = this.db
+      .prepare('SELECT provider, payload_json, fetched_at FROM ti_cache WHERE ioc_key = ?')
+      .get(iocKey) as { provider: string; payload_json: string; fetched_at: number } | undefined;
+    if (!row) return null;
+    if (Date.now() - row.fetched_at > maxAgeMs) return null;
+    return { provider: row.provider, payload: JSON.parse(row.payload_json), fetchedAt: row.fetched_at };
+  }
+
+  public saveTiCache(iocKey: string, provider: string, payload: unknown): void {
+    this.db
+      .prepare('INSERT OR REPLACE INTO ti_cache (ioc_key, provider, payload_json, fetched_at) VALUES (?, ?, ?, ?)')
+      .run(iocKey, provider, JSON.stringify(payload), Date.now());
+  }
+
   public close(): void {
     this.db.close();
   }

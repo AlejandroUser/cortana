@@ -1,5 +1,5 @@
 ﻿param(
-    [ValidateSet('start', 'mobile', 'doctor', 'test')]
+    [ValidateSet('start', 'mobile', 'desktop', 'doctor', 'test')]
     [string]$Action = 'start'
 )
 $ErrorActionPreference = 'Stop'
@@ -7,18 +7,22 @@ $Root = Split-Path -Parent $PSScriptRoot
 
 switch ($Action) {
     'doctor' {
-        Write-Host "=== Cortana Defender · Doctor ===" -ForegroundColor Cyan
+        Write-Host "=== Cortana Defender v1.1 · Doctor ===" -ForegroundColor Cyan
         Write-Host "Node: $(node -v)"
         Write-Host "Python: $(python --version 2>&1)"
         $pySigma = Test-Path "$Root\.local\blue-tools\python-packages\sigma"
+        $yaraX = Test-Path "$Root\.local\blue-tools\python-packages\yara_x"
         Write-Host "pySigma local: $pySigma"
+        Write-Host "YARA-X local: $yaraX"
         $mobileCfg = Test-Path "$Root\.local\mobile\config.json"
         Write-Host "Config móvil Tailscale: $mobileCfg"
         $feBuilt = Test-Path "$Root\frontend\dist\index.html"
         Write-Host "Frontend SOC compilado: $feBuilt"
+        $exeBuilt = Test-Path "$Root\.local\desktop\CortanaDefender.exe"
+        Write-Host "App nativa WebView2: $exeBuilt"
         try {
             $health = Invoke-RestMethod -Uri "http://127.0.0.1:4317/api/health" -TimeoutSec 2
-            Write-Host "Servidor local (4317): ACTIVO (v$($health.version))" -ForegroundColor Green
+            Write-Host "Servidor local (4317): ACTIVO (v$($health.version) · TI=$($health.threatIntelMode))" -ForegroundColor Green
         } catch {
             Write-Host "Servidor local (4317): DETENIDO" -ForegroundColor Yellow
         }
@@ -31,6 +35,13 @@ switch ($Action) {
         python -m unittest discover -s "$Root\backend\src\detection\python" -p "*_test.py" -v
         Push-Location "$Root\frontend"
         try { npx tsc --noEmit; npm run build } finally { Pop-Location }
+    }
+    'desktop' {
+        $exe = "$Root\.local\desktop\CortanaDefender.exe"
+        if (-not (Test-Path $exe)) {
+            & "$Root\desktop\build-defender.ps1"
+        }
+        Start-Process -FilePath $exe
     }
     'mobile' {
         Push-Location "$Root\backend"

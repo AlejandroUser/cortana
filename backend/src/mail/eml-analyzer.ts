@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto';
 import { simpleParser, type ParsedMail } from 'mailparser';
 import { parseDocument, DomUtils } from 'htmlparser2';
-import type { MailAnalysisResult, MailAttachmentInfo, MailFinding } from '../contracts/types.js';
+import type { MailAnalysisResult, MailAttachmentInfo, MailFinding, YaraScanResult } from '../contracts/types.js';
 import type { DefenderDatabase } from '../storage/db.js';
 
 const MAX_BYTES = 256 * 1024;
@@ -263,7 +263,10 @@ function evaluateMail(mail: ParsedMail): Omit<MailAnalysisResult, 'sha256' | 're
   };
 }
 
-export function createEmlAnalyzer(db: DefenderDatabase) {
+export function createEmlAnalyzer(
+  db: DefenderDatabase,
+  options?: { scanAttachment?: (buf: Buffer) => Promise<YaraScanResult> },
+) {
   return async function analyzeBase64Eml(encoded: string): Promise<MailAnalysisResult | null> {
     if (
       typeof encoded !== 'string' ||
@@ -292,6 +295,38 @@ export function createEmlAnalyzer(db: DefenderDatabase) {
 
     const mail = await simpleParser(raw, { skipImageLinks: true, skipTextToHtml: true });
     const evaluated = evaluateMail(mail);
+
+    if (options?.scanAttachment && mail.attachments?.length) {
+      for (let i = 0; i < mail.attachments.length && i < 5; i++) {
+        const rawAtt = mail.attachments[i];
+        const info = evaluated.attachments[i];
+        if (!rawAtt || !info) continue;
+        const buf = Buffer.isBuffer(rawAtt.content) ? rawAtt.content : Buffer.from(rawAtt.content ?? '');
+        if (buf.length === 0 || buf.length > MAX_BYTES) continue;
+        try {
+          const yara = await options.scanAttachment(buf);
+          info.yaraStatus = yara.status;
+          if (yara.status === 'match' && yara.matches.length) {
+            info.yaraRules = yara.matches.map((m) => m.rule);
+            info.suspicious = true;
+            evaluated.findings.push({
+              id: `yara-attachment-${i}`,
+              label: `YARA-X detectó reglas defensivas en adjunto ${info.filename}.`,
+              weight: 35,
+              evidence: info.yaraRules.join(', '),
+            });
+          }
+        } catch {
+          info.yaraStatus = 'unknown';
+        }
+      }
+      const rescored = Math.min(100, evaluated.findings.reduce((sum, item) => sum + item.weight, 0));
+      evaluated.score = rescored;
+      evaluated.riskLevel = rescored >= 70 ? 'crítico' : rescored >= 40 ? 'alto' : rescored >= 15 ? 'medio' : 'bajo';
+      evaluated.verdict =
+        rescored >= 70 ? 'alto riesgo' : rescored >= 35 ? 'sospechoso' : rescored > 0 ? 'revisar' : 'sin señales observadas';
+    }
+
     const result: MailAnalysisResult = {
       sha256,
       ...evaluated,

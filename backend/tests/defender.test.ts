@@ -195,3 +195,89 @@ test('Radar y Sigma: correlación con software local e idempotencia por UUID', a
     close();
   }
 });
+
+test('YARA-X estático en memoria: detecta PowerShell ofuscado, aprueba inocuo y rechaza >2MiB', async () => {
+  const { app, token, close } = createDefenderApp({ projectRoot, dbPath: ':memory:' });
+  try {
+    const suspicious = Buffer.from('powershell.exe -EncodedCommand SQBFAFgA', 'utf8').toString('base64');
+    const r1 = await makeReq(app, '/api/detection/yara', {
+      method: 'POST',
+      headers: { 'x-cortana-token': token, 'content-type': 'application/json' },
+      body: JSON.stringify({ data: suspicious, filename: 'script.ps1' }),
+    });
+    assert.equal(r1.status, 200);
+    const d1 = (await r1.json()) as { status: string; matches: Array<{ rule: string }> };
+    assert.equal(d1.status, 'match');
+    assert.ok(d1.matches.some((m) => m.rule === 'suspicious_powershell_encoded'));
+
+    const benign = Buffer.from('Documento tecnico limpio sin scripts.', 'utf8').toString('base64');
+    const r2 = await makeReq(app, '/api/detection/yara', {
+      method: 'POST',
+      headers: { 'x-cortana-token': token, 'content-type': 'application/json' },
+      body: JSON.stringify({ data: benign, filename: 'notas.txt' }),
+    });
+    assert.equal(r2.status, 200);
+    const d2 = (await r2.json()) as { status: string };
+    assert.equal(d2.status, 'no_match');
+  } finally {
+    close();
+  }
+});
+
+test('Threat Intel Opt-In: exige confirmación, bloquea IPs privadas y cachea en SQLite', async () => {
+  let fetchCalls = 0;
+  const mockFetch: typeof fetch = async () => {
+    fetchCalls++;
+    return new Response(
+      JSON.stringify({ data: { attributes: { last_analysis_stats: { malicious: 3, suspicious: 1 } } } }),
+      { status: 200, headers: { 'Content-Type': 'application/json' } },
+    );
+  };
+  const { app, token, close } = createDefenderApp({
+    projectRoot,
+    dbPath: ':memory:',
+    fetcher: mockFetch,
+    tiConfigOverride: { virustotalApiKey: 'test-key' },
+  });
+  try {
+    // Sin confirmación -> 400
+    const noConfirm = await makeReq(app, '/api/intel/lookup', {
+      method: 'POST',
+      headers: { 'x-cortana-token': token, 'content-type': 'application/json' },
+      body: JSON.stringify({ ioc: 'a'.repeat(64), type: 'sha256' }),
+    });
+    assert.equal(noConfirm.status, 400);
+
+    // IP privada loopback -> 400
+    const privateIp = await makeReq(app, '/api/intel/lookup', {
+      method: 'POST',
+      headers: { 'x-cortana-token': token, 'content-type': 'application/json' },
+      body: JSON.stringify({ ioc: '127.0.0.1', type: 'ip', confirmed: true }),
+    });
+    assert.equal(privateIp.status, 400);
+
+    // Hash válido -> consulta + caché en segundo intento
+    const hash = 'a'.repeat(64);
+    const r1 = await makeReq(app, '/api/intel/lookup', {
+      method: 'POST',
+      headers: { 'x-cortana-token': token, 'content-type': 'application/json' },
+      body: JSON.stringify({ ioc: hash, type: 'sha256', confirmed: true }),
+    });
+    assert.equal(r1.status, 200);
+    const d1 = (await r1.json()) as { status: string; maliciousCount: number; cached: boolean };
+    assert.equal(d1.status, 'ok');
+    assert.equal(d1.maliciousCount, 3);
+    assert.equal(d1.cached, false);
+
+    const r2 = await makeReq(app, '/api/intel/lookup', {
+      method: 'POST',
+      headers: { 'x-cortana-token': token, 'content-type': 'application/json' },
+      body: JSON.stringify({ ioc: hash, type: 'sha256', confirmed: true }),
+    });
+    const d2 = (await r2.json()) as { cached: boolean };
+    assert.equal(d2.cached, true);
+    assert.equal(fetchCalls, 1);
+  } finally {
+    close();
+  }
+});

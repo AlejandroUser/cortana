@@ -21,6 +21,13 @@ interface EndpointPosture {
   checkedAt: string;
   softwareCount: number;
   persistence: Array<{ source: string; name: string; target: string }>;
+  listeningPorts?: Array<{
+    localAddress: string;
+    localPort: number;
+    pid: number;
+    processName: string;
+    exposed: boolean;
+  }>;
 }
 
 interface MailResult {
@@ -38,7 +45,15 @@ interface MailResult {
   };
   findings: Array<{ id: string; label: string; weight: number; evidence?: string }>;
   defangedUrls: string[];
-  attachments: Array<{ filename: string; contentType: string; size: number; sha256: string; suspicious: boolean }>;
+  attachments: Array<{
+    filename: string;
+    contentType: string;
+    size: number;
+    sha256: string;
+    suspicious: boolean;
+    yaraStatus?: string;
+    yaraRules?: string[];
+  }>;
   analyzedAt: string;
 }
 
@@ -59,6 +74,23 @@ interface DetectionJob {
   error: string | null;
 }
 
+interface YaraResult {
+  filename: string;
+  status: 'match' | 'no_match' | 'unknown';
+  reason?: string;
+  sizeBytes: number;
+  sha256: string | null;
+  matches: Array<{ rule: string; description: string; severity: string; category: string }>;
+}
+
+interface ThreatIntelResult {
+  ioc: string;
+  provider: string;
+  status: string;
+  cached: boolean;
+  summary: string;
+}
+
 interface AuditEntry {
   id: number;
   at: string;
@@ -69,6 +101,25 @@ interface AuditEntry {
 }
 
 const fmtBool = (v: boolean | null | undefined) => (v === true ? 'Activo' : v === false ? 'Inactivo' : 'Desconocido');
+
+function downloadTextFile(filename: string, content: string, mime: string) {
+  const blob = new Blob([content], { type: mime });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = filename;
+  a.click();
+  URL.revokeObjectURL(url);
+}
+
+function fileToBase64(file: File): Promise<string> {
+  return file.arrayBuffer().then((buf) => {
+    let binary = '';
+    const bytes = new Uint8Array(buf);
+    for (let i = 0; i < bytes.length; i++) binary += String.fromCharCode(bytes[i]!);
+    return btoa(binary);
+  });
+}
 
 export function App() {
   const [tab, setTab] = useState<Tab>('posture');
@@ -84,6 +135,8 @@ export function App() {
   const [mailError, setMailError] = useState('');
   const [textInput, setTextInput] = useState('');
   const [textReply, setTextReply] = useState('');
+  const [intelResult, setIntelResult] = useState<ThreatIntelResult | null>(null);
+  const [intelMode, setIntelMode] = useState<string>('offline-only');
 
   const [radarSources, setRadarSources] = useState<RadarSource[]>([]);
   const [radarLoading, setRadarLoading] = useState(false);
@@ -93,6 +146,8 @@ export function App() {
   const [audit, setAudit] = useState<AuditEntry[]>([]);
   const [sigmaRunning, setSigmaRunning] = useState(false);
   const [detectionError, setDetectionError] = useState('');
+  const [yaraResult, setYaraResult] = useState<YaraResult | null>(null);
+  const [yaraRunning, setYaraRunning] = useState(false);
 
   const loadPosture = useCallback(async () => {
     setLoadingStatus(true);
@@ -113,8 +168,12 @@ export function App() {
 
   const loadMailHistory = useCallback(async () => {
     try {
-      const data = await apiGet<{ items: MailResult[] }>('/api/mail/history');
-      setMailHistory(data.items);
+      const [hist, ti] = await Promise.all([
+        apiGet<{ items: MailResult[] }>('/api/mail/history'),
+        apiGet<{ mode: string }>('/api/intel/status').catch(() => ({ mode: 'offline-only' })),
+      ]);
+      setMailHistory(hist.items);
+      setIntelMode(ti.mode);
     } catch {
       /* ignore */
     }
@@ -171,22 +230,62 @@ export function App() {
   const handleEmlFile = async (file: File | null) => {
     if (!file) return;
     setMailError('');
+    setIntelResult(null);
     if (file.size > 256 * 1024) {
       setMailError('El archivo supera el límite seguro de 256 KiB.');
       return;
     }
-    const buf = await file.arrayBuffer();
-    let binary = '';
-    const bytes = new Uint8Array(buf);
-    for (let i = 0; i < bytes.length; i++) binary += String.fromCharCode(bytes[i]!);
-    const b64 = btoa(binary);
     try {
+      const b64 = await fileToBase64(file);
       const res = await apiPost<MailResult>('/api/mail/analyze', { eml: b64 });
       setEmlResult(res);
       void loadMailHistory();
     } catch (e) {
       setMailError(e instanceof Error ? e.message : 'Error analizando archivo .eml');
     }
+  };
+
+  const handleIntelLookup = async (ioc: string, type: 'sha256' | 'domain') => {
+    setMailError('');
+    try {
+      const res = await apiPost<ThreatIntelResult>('/api/intel/lookup', { ioc, type, confirmed: true });
+      setIntelResult(res);
+    } catch (e) {
+      setMailError(e instanceof Error ? e.message : 'Error consultando Threat Intel.');
+    }
+  };
+
+  const sanitizeMd = (value: string) =>
+    value
+      .replace(/[\r\n]+/g, ' ')
+      .replace(/https?:\/\//gi, (m) => m.replace(/tt/i, 'xx'))
+      .replaceAll('.', '[.]')
+      .replace(/[`[\]()<>!]/g, '_')
+      .slice(0, 180);
+
+  const exportEmlMarkdown = (res: MailResult) => {
+    const md = [
+      `# Reporte Forense EML · Cortana Defender`,
+      `- **Fecha:** ${res.analyzedAt}`,
+      `- **SHA-256:** \`${res.sha256}\``,
+      `- **Puntaje:** ${res.score}/100 (${res.riskLevel} · ${res.verdict})`,
+      `- **From (defanged):** \`${sanitizeMd(res.headers.fromDomain ?? 'unknown')}\``,
+      `- **Auth:** SPF=${res.headers.authSummary.spf ?? 'unknown'} | DKIM=${res.headers.authSummary.dkim ?? 'unknown'} | DMARC=${res.headers.authSummary.dmarc ?? 'unknown'}`,
+      ``,
+      `## Hallazgos`,
+      ...(res.findings.length
+        ? res.findings.map((f) => `- (+${f.weight}) ${sanitizeMd(f.label)}${f.evidence ? ` — \`${sanitizeMd(f.evidence)}\`` : ''}`)
+        : ['- Sin señales observadas']),
+      ``,
+      `## URLs Defanged`,
+      ...(res.defangedUrls.length ? res.defangedUrls.map((u) => `- \`${sanitizeMd(u)}\``) : ['- Ninguna']),
+      ``,
+      `## Adjuntos`,
+      ...(res.attachments.length
+        ? res.attachments.map((a) => `- \`${sanitizeMd(a.filename)}\` (${a.size} B) · \`${a.sha256}\` · YARA=${a.yaraStatus ?? 'n/a'}`)
+        : ['- Ninguno']),
+    ].join('\n');
+    downloadTextFile(`cortana-eml-${res.sha256.slice(0, 10)}.md`, md, 'text/markdown;charset=utf-8');
   };
 
   const handleReviewText = async () => {
@@ -212,11 +311,31 @@ export function App() {
     }
   };
 
+  const handleYaraFile = async (file: File | null) => {
+    if (!file) return;
+    setDetectionError('');
+    if (file.size > 2 * 1024 * 1024) {
+      setDetectionError('El archivo supera el límite seguro de 2 MiB para YARA-X.');
+      return;
+    }
+    setYaraRunning(true);
+    try {
+      const data = await fileToBase64(file);
+      const res = await apiPost<YaraResult>('/api/detection/yara', { data, filename: file.name });
+      setYaraResult(res);
+      void loadDetection();
+    } catch (e) {
+      setDetectionError(e instanceof Error ? e.message : 'Error ejecutando YARA-X.');
+    } finally {
+      setYaraRunning(false);
+    }
+  };
+
   return (
     <div className="soc-shell">
       <header className="soc-header">
         <div>
-          <span className="soc-badge">ZERO-TRUST LOCAL</span>
+          <span className="soc-badge">ZERO-TRUST LOCAL · v1.1</span>
           <h1>Cortana Defender · SOC</h1>
         </div>
         <nav className="soc-nav" aria-label="Secciones SOC">
@@ -230,7 +349,7 @@ export function App() {
             Radar CVE
           </button>
           <button className={tab === 'detection' ? 'active' : ''} onClick={() => setTab('detection')}>
-            Sigma & Auditoría
+            YARA / Sigma
           </button>
         </nav>
       </header>
@@ -286,15 +405,33 @@ export function App() {
             </article>
 
             <article className="card">
-              <h2>Postura de Persistencia (Solo Lectura)</h2>
+              <h2>Postura de Persistencia y Red (Solo Lectura)</h2>
               {posture ? (
                 <>
                   <p className="muted">
-                    Software inventariado: <strong>{posture.softwareCount}</strong> · Entradas de persistencia:{' '}
-                    <strong>{posture.persistence.length}</strong>
+                    Software: <strong>{posture.softwareCount}</strong> · Persistencia:{' '}
+                    <strong>{posture.persistence.length}</strong> · Puertos TCP:{' '}
+                    <strong>{posture.listeningPorts?.length ?? 0}</strong>
                   </p>
+                  <h3>Puertos TCP en Escucha</h3>
                   <div className="scroll-list">
-                    {posture.persistence.slice(0, 15).map((item, idx) => (
+                    {(posture.listeningPorts ?? []).slice(0, 15).map((p, idx) => (
+                      <div key={idx} className="list-row">
+                        <span className={`risk-pill ${p.exposed ? 'risk-alto' : 'risk-bajo'}`}>
+                          :{p.localPort}
+                        </span>
+                        <div>
+                          <strong>{p.processName}</strong> (PID {p.pid})
+                          <div className="mono">
+                            {p.localAddress} · {p.exposed ? 'EXPUESTO EN RED' : 'solo loopback'}
+                          </div>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                  <h3>Entradas de Persistencia</h3>
+                  <div className="scroll-list">
+                    {posture.persistence.slice(0, 10).map((item, idx) => (
                       <div key={idx} className="list-row">
                         <span className="pill">{item.source}</span>
                         <div>
@@ -315,8 +452,10 @@ export function App() {
         {tab === 'mail' && (
           <section className="soc-grid">
             <article className="card">
-              <h2>Analizador .EML Air-Gapped</h2>
-              <p className="muted">Parseo MIME en memoria (máx. 256 KiB). Cero ejecución, cero visitas a enlaces.</p>
+              <h2>Analizador .EML Air-Gapped + YARA-X</h2>
+              <p className="muted">
+                Parseo MIME en memoria (máx. 256 KiB). Threat Intel: <strong>{intelMode}</strong>.
+              </p>
               <input
                 type="file"
                 accept=".eml,message/rfc822"
@@ -325,11 +464,13 @@ export function App() {
               {mailError && <p className="alert-err">{mailError}</p>}
               {emlResult && (
                 <div className="result-box">
-                  <div className="score-row">
+                  <div className="card-head">
                     <span className={`risk-pill risk-${emlResult.riskLevel}`}>
                       Riesgo {emlResult.riskLevel.toUpperCase()} · {emlResult.score}/100
                     </span>
-                    <span className="muted">{emlResult.verdict}</span>
+                    <button className="btn-secondary" onClick={() => exportEmlMarkdown(emlResult)}>
+                      Exportar .MD
+                    </button>
                   </div>
                   <p className="mono">SHA-256: {emlResult.sha256.slice(0, 24)}…</p>
                   <p className="muted">
@@ -355,11 +496,23 @@ export function App() {
                       <ul className="mono">
                         {emlResult.attachments.map((att) => (
                           <li key={att.sha256}>
-                            {att.filename} ({att.size} B) · sha256:{att.sha256.slice(0, 16)}…
+                            {att.filename} ({att.size} B) · sha256:{att.sha256.slice(0, 14)}… · YARA:{' '}
+                            {att.yaraStatus ?? 'n/a'}{' '}
+                            <button
+                              className="btn-secondary"
+                              onClick={() => void handleIntelLookup(att.sha256, 'sha256')}
+                            >
+                              Consultar TI
+                            </button>
                           </li>
                         ))}
                       </ul>
                     </div>
+                  )}
+                  {intelResult && (
+                    <p className="pre-box">
+                      Threat Intel ({intelResult.provider} · {intelResult.cached ? 'caché' : 'vivo'}): {intelResult.summary}
+                    </p>
                   )}
                   {emlResult.defangedUrls.length > 0 && (
                     <div>
@@ -433,24 +586,65 @@ export function App() {
         {tab === 'detection' && (
           <section className="soc-grid">
             <article className="card">
-              <div className="card-head">
-                <h2>Motor de Detección pySigma (Tri-Estado)</h2>
-                <button className="btn-primary" onClick={() => void handleRunSigma()} disabled={sigmaRunning}>
-                  {sigmaRunning ? 'Ejecutando…' : 'Ejecutar Campaña Sigma'}
-                </button>
-              </div>
+              <h2>Escáner Estático YARA-X (En Memoria)</h2>
+              <p className="muted">Analiza archivos locales de hasta 2 MiB sin escribirlos a disco ni ejecutarlos.</p>
+              <input type="file" onChange={(e) => void handleYaraFile(e.target.files?.[0] ?? null)} disabled={yaraRunning} />
+              {yaraRunning && <p className="muted">Escaneando con YARA-X…</p>}
               {detectionError && <p className="alert-err">{detectionError}</p>}
-              <div className="scroll-list">
-                {jobs.map((job) => (
-                  <div key={job.id} className="list-row">
-                    <span className="pill">{job.status}</span>
-                    <div>
-                      <strong className="mono">{job.id.slice(0, 12)}</strong>
-                      <div className="muted">{job.createdAt}</div>
-                      {job.error && <div className="alert-err">{job.error}</div>}
+              {yaraResult && (
+                <div className="result-box">
+                  <p>
+                    <span
+                      className={`risk-pill ${
+                        yaraResult.status === 'match'
+                          ? 'risk-alto'
+                          : yaraResult.status === 'unknown'
+                            ? 'risk-medio'
+                            : 'risk-bajo'
+                      }`}
+                    >
+                      {yaraResult.status.toUpperCase()}
+                    </span>{' '}
+                    <strong>{yaraResult.filename}</strong> ({yaraResult.sizeBytes} B)
+                  </p>
+                  <p className="mono">SHA-256: {yaraResult.sha256 ?? 'unknown'}</p>
+                  {yaraResult.status === 'unknown' ? (
+                    <p className="alert-err">
+                      Escaneo no verificado / incompleto ({yaraResult.reason ?? 'unknown'}). No se asume inocuidad.
+                    </p>
+                  ) : yaraResult.matches.length > 0 ? (
+                    <ul className="findings">
+                      {yaraResult.matches.map((m) => (
+                        <li key={m.rule}>
+                          <strong>{m.rule}</strong> ({m.severity}) — {m.description}
+                        </li>
+                      ))}
+                    </ul>
+                  ) : (
+                    <p className="muted">Sin coincidencias en las reglas defensivas locales.</p>
+                  )}
+                </div>
+              )}
+
+              <div className="action-box">
+                <div className="card-head">
+                  <h3>Motor pySigma (Tri-Estado)</h3>
+                  <button className="btn-primary" onClick={() => void handleRunSigma()} disabled={sigmaRunning}>
+                    {sigmaRunning ? 'Ejecutando…' : 'Ejecutar Campaña Sigma'}
+                  </button>
+                </div>
+                <div className="scroll-list">
+                  {jobs.slice(0, 6).map((job) => (
+                    <div key={job.id} className="list-row">
+                      <span className="pill">{job.status}</span>
+                      <div>
+                        <strong className="mono">{job.id.slice(0, 12)}</strong>
+                        <div className="muted">{job.createdAt}</div>
+                        {job.error && <div className="alert-err">{job.error}</div>}
+                      </div>
                     </div>
-                  </div>
-                ))}
+                  ))}
+                </div>
               </div>
             </article>
 

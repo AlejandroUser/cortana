@@ -46,10 +46,35 @@ try {
     }
 } catch {}
 
+$listeningPorts = @()
+try {
+    $procMap = @{}
+    Get-Process -ErrorAction SilentlyContinue | ForEach-Object { $procMap[$_.Id] = $_.ProcessName }
+    $seenPorts = @{}
+    Get-NetTCPConnection -State Listen -ErrorAction Stop | Sort-Object LocalPort | ForEach-Object {
+        $addr = [string]$_.LocalAddress
+        $port = [int]$_.LocalPort
+        $key = "$addr`:$port`:$($_.OwningProcess)"
+        if ($seenPorts.ContainsKey($key)) { return }
+        $seenPorts[$key] = $true
+        $exposed = ($addr -eq '0.0.0.0' -or $addr -eq '::')
+        $pname = if ($procMap.ContainsKey([int]$_.OwningProcess)) { [string]$procMap[[int]$_.OwningProcess] } else { 'unknown' }
+        $listeningPorts += @{
+            localAddress = $addr
+            localPort = $port
+            pid = [int]$_.OwningProcess
+            processName = $pname
+            exposed = $exposed
+        }
+    }
+    $listeningPorts = @($listeningPorts | Select-Object -First 80)
+} catch {}
+
 @{
     checkedAt = [DateTime]::UtcNow.ToString('o')
     softwareCount = $software.Count
     software = $software
     persistence = $persistence
+    listeningPorts = $listeningPorts
     warnings = @()
 } | ConvertTo-Json -Depth 4 -Compress
