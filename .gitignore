@@ -1,14 +1,35 @@
+# Dependencies & build outputs
+node_modules/
+dist/
+build/
+coverage/
+*.tsbuildinfo
+
+# Local runtime state, credentials, DPAPI tokens, SQLite databases
+.local/
 data/
 logs/
-node_modules/
-.local/
+*.sqlite
+*.sqlite-journal
+*.sqlite-wal
+*.sqlite-shm
+*.dpapi
 .env
 .env.*
-*.sqlite
-*.sqlite-*
-*.db
-*.db-*
+
+# Python caches
 __pycache__/
-*.pyc
-*.pem
-*.key
+*.py[cod]
+.venv/
+
+# Desktop compiled artifacts
+desktop/bin/
+desktop/obj/
+desktop/*.exe
+desktop/*.dll
+desktop/*.pdb
+desktop/perfil*/
+
+# OS junk
+.DS_Store
+Thumbs.db

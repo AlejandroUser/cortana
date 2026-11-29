@@ -7,7 +7,7 @@ using System.Windows.Forms;
 using Microsoft.Web.WebView2.Core;
 using Microsoft.Web.WebView2.WinForms;
 
-internal static class CortanaDesktop
+internal static class CortanaDefenderDesktop
 {
     private static readonly Uri Home = new Uri("http://127.0.0.1:4317/");
 
@@ -17,13 +17,10 @@ internal static class CortanaDesktop
     [STAThread]
     private static void Main()
     {
-        var defender = string.Equals(Path.GetFileNameWithoutExtension(Application.ExecutablePath),
-            "CortanaDefender", StringComparison.OrdinalIgnoreCase);
-        if (!defender) { RunWindow(false); return; }
         bool first;
-        using (var instance = new Mutex(true, @"Local\CortanaDefenderWindow", out first))
+        using (var instance = new Mutex(true, @"Local\CortanaDefenderSOCWindow", out first))
         {
-            if (first) { RunWindow(true); return; }
+            if (first) { RunWindow(); return; }
             foreach (var process in Process.GetProcessesByName("CortanaDefender"))
             using (process)
             {
@@ -36,22 +33,22 @@ internal static class CortanaDesktop
         }
     }
 
-    private static void RunWindow(bool defender)
+    private static void RunWindow()
     {
         Application.EnableVisualStyles();
         using (var window = new Form())
         using (var view = new WebView2())
         {
-            window.Text = defender ? "Cortana Defender" : "Cortana Desktop";
-            window.Width = 1180;
-            window.Height = 820;
+            window.Text = "Cortana Defender · SOC Local";
+            window.Width = 1280;
+            window.Height = 840;
             view.Dock = DockStyle.Fill;
             window.Controls.Add(view);
             window.Shown += async delegate {
                 try
                 {
                     var environment = await CoreWebView2Environment.CreateAsync(null,
-                        Path.Combine(AppDomain.CurrentDomain.BaseDirectory, defender ? "perfil-defender" : "perfil"));
+                        Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "perfil-defender"));
                     await view.EnsureCoreWebView2Async(environment);
                     var core = view.CoreWebView2;
                     core.Settings.AreHostObjectsAllowed = false;
@@ -69,7 +66,7 @@ internal static class CortanaDesktop
                     core.PermissionRequested += delegate(object sender, CoreWebView2PermissionRequestedEventArgs e) {
                         e.State = CoreWebView2PermissionState.Deny;
                     };
-                    core.Navigate(defender ? new Uri(Home, "?view=defender").AbsoluteUri : Home.AbsoluteUri);
+                    core.Navigate(Home.AbsoluteUri);
                 }
                 catch (Exception error)
                 {
@@ -84,12 +81,11 @@ internal static class CortanaDesktop
     private static void OpenExternal(string value)
     {
         Uri url;
-        if (!Uri.TryCreate(value, UriKind.Absolute, out url)) return;
-        if (url.Scheme != "https" && !(url.Scheme == "obsidian" && url.Host == "open")) return;
+        if (!Uri.TryCreate(value, UriKind.Absolute, out url) || url.Scheme != "https") return;
         try { Process.Start(new ProcessStartInfo(url.AbsoluteUri) { UseShellExecute = true }); }
         catch (System.ComponentModel.Win32Exception)
         {
-            MessageBox.Show("Windows no pudo abrir este enlace.", "Cortana Desktop");
+            MessageBox.Show("Windows no pudo abrir este enlace HTTPS.", "Cortana Defender");
         }
     }
 }

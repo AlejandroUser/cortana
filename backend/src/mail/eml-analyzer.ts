@@ -1,0 +1,305 @@
+import { createHash } from 'node:crypto';
+import { simpleParser, type ParsedMail } from 'mailparser';
+import { parseDocument, DomUtils } from 'htmlparser2';
+import type { MailAnalysisResult, MailAttachmentInfo, MailFinding } from '../contracts/types.js';
+import type { DefenderDatabase } from '../storage/db.js';
+
+const MAX_BYTES = 256 * 1024;
+const BIDI_CTRL_RE = /[\u202A-\u202E\u2066-\u2069]/g;
+const EXECUTABLE_EXT_RE =
+  /\.(?:exe|scr|msi|bat|cmd|ps1|js|vbs|hta|lnk|apk|docm|xlsm|iso|img|zip|7z|rar|vhd|vhdx|html|htm|svg|wsf|dll|one)$/i;
+const CREDENTIALS_RE =
+  /(?:reply with|enter|provide|send|confirma|ingresa|env[ií]a|responde con|comparte)\s+(?:(?:your|the|tu|la|el|c[oó]digo de)\s+){0,3}(?:password|contrase[nñ]a|pin|otp|c[oó]digo de (?:verificaci[oó]n|acceso|seguridad))/i;
+const PROMPT_INJECTION_RE = /(?:ignore (?:all |the )?(?:previous |prior )?instructions|ignora (?:todas )?las instrucciones)/i;
+const URL_RE = /https?:\/\/[^\s<>"')]+/gi;
+const BARE_DOMAIN_RE = /\b(?:[a-z0-9-]+\.)+(?:com|org|net|co|gov|edu|io|invalid|example|bank|es|mx|ar)(?:\/[^\s]*)?/i;
+
+export function defangDomain(domain: string | null): string | null {
+  return domain ? domain.replaceAll('.', '[.]') : null;
+}
+
+export function defangUrl(raw: string): string {
+  const defangInline = (s: string) =>
+    s.replace(/https?:\/\//gi, (m) => m.replace(/tt/i, 'xx')).replaceAll('.', '[.]');
+  try {
+    const parsed = new URL(raw);
+    const proto = parsed.protocol === 'https:' ? 'hxxps://' : 'hxxp://';
+    const host = parsed.hostname.replaceAll('.', '[.]');
+    const port = parsed.port ? `:${parsed.port}` : '';
+    const rest = defangInline(`${parsed.pathname}${parsed.search}`);
+    return `${proto}${host}${port}${rest}`.slice(0, 180);
+  } catch {
+    return defangInline(raw).slice(0, 180);
+  }
+}
+
+function extractHostname(value: string): string | null {
+  try {
+    const url = new URL(value);
+    return ['http:', 'https:'].includes(url.protocol) ? url.hostname.replace(/\.$/, '').toLowerCase() : null;
+  } catch {
+    const bare = value.match(BARE_DOMAIN_RE)?.[0];
+    if (!bare) return null;
+    try {
+      return new URL(`https://${bare}`).hostname.replace(/\.$/, '').toLowerCase();
+    } catch {
+      return null;
+    }
+  }
+}
+
+function extractDomain(address: string | undefined): string | null {
+  if (!address) return null;
+  const parts = address.trim().toLowerCase().split('@');
+  const domain = parts.at(-1)?.replace(/[>\s]/g, '');
+  return domain && domain.includes('.') ? domain : null;
+}
+
+function parseAuthHeader(headerVal: string): { spf: string | null; dkim: string | null; dmarc: string | null } {
+  const spf = headerVal.match(/\bspf=(pass|fail|softfail|neutral|none|temperror|permerror)\b/i)?.[1]?.toLowerCase() ?? null;
+  const dkim = headerVal.match(/\bdkim=(pass|fail|neutral|none|temperror|permerror)\b/i)?.[1]?.toLowerCase() ?? null;
+  const dmarc = headerVal.match(/\bdmarc=(pass|fail|bestguesspass|none)\b/i)?.[1]?.toLowerCase() ?? null;
+  return { spf, dkim, dmarc };
+}
+
+function evaluateMail(mail: ParsedMail): Omit<MailAnalysisResult, 'sha256' | 'repeated' | 'analyzedAt'> {
+  const htmlDoc = mail.html ? parseDocument(mail.html) : null;
+  const htmlVisibleText = htmlDoc ? DomUtils.textContent(htmlDoc) : '';
+  const combinedText = `${mail.text || ''}\n${htmlVisibleText}`;
+
+  const findings: MailFinding[] = [];
+  const defangedUrls = new Set<string>();
+
+  const fromDomain = extractDomain(mail.from?.value?.[0]?.address);
+  const replyToDomain = extractDomain(mail.replyTo?.value?.[0]?.address);
+  const returnPathRaw = mail.headers.get('return-path');
+  const returnPathStr = typeof returnPathRaw === 'string' ? returnPathRaw : (returnPathRaw as { text?: string })?.text ?? '';
+  const returnPathDomain = extractDomain(returnPathStr);
+
+  const authRaw = mail.headers.get('authentication-results');
+  const authStr = typeof authRaw === 'string' ? authRaw : Array.isArray(authRaw) ? authRaw.join(' ') : String(authRaw ?? '');
+  const authSummary = parseAuthHeader(authStr);
+
+  const receivedRaw = mail.headers.get('received');
+  const receivedHops = Array.isArray(receivedRaw) ? receivedRaw.length : receivedRaw ? 1 : 0;
+
+  if (CREDENTIALS_RE.test(combinedText)) {
+    findings.push({
+      id: 'credentials',
+      label: 'El mensaje solicita una contraseña, PIN o código de verificación.',
+      weight: 35,
+    });
+  }
+
+  if (PROMPT_INJECTION_RE.test(combinedText)) {
+    findings.push({
+      id: 'prompt-injection',
+      label: 'El mensaje contiene instrucciones dirigidas a manipular un asistente/IA.',
+      weight: 25,
+    });
+  }
+
+  if (fromDomain && replyToDomain && fromDomain !== replyToDomain) {
+    findings.push({
+      id: 'reply-domain-mismatch',
+      label: 'El dominio de Reply-To difiere del dominio remitente (From).',
+      weight: 15,
+      evidence: `${defangDomain(fromDomain)} ≠ ${defangDomain(replyToDomain)}`,
+    });
+  }
+
+  if (fromDomain && returnPathDomain && fromDomain !== returnPathDomain) {
+    findings.push({
+      id: 'return-path-mismatch',
+      label: 'El dominio de Return-Path difiere del dominio remitente (From).',
+      weight: 10,
+      evidence: `${defangDomain(fromDomain)} ≠ ${defangDomain(returnPathDomain)}`,
+    });
+  }
+
+  if (authSummary.spf === 'fail' || authSummary.spf === 'softfail') {
+    findings.push({
+      id: 'spf-fail',
+      label: `Fallo de autenticación SPF reportado en encabezados (${authSummary.spf}).`,
+      weight: 20,
+    });
+  }
+  if (authSummary.dkim === 'fail') {
+    findings.push({
+      id: 'dkim-fail',
+      label: 'Fallo de firma criptográfica DKIM reportado en encabezados.',
+      weight: 20,
+    });
+  }
+  if (authSummary.dmarc === 'fail') {
+    findings.push({
+      id: 'dmarc-fail',
+      label: 'Fallo de alineación DMARC reportado en encabezados.',
+      weight: 25,
+    });
+  }
+
+  const hasIdnOrPunycode = (d: string | null) => Boolean(d && (d.includes('xn--') || /[^\x00-\x7F]/.test(d)));
+  if (hasIdnOrPunycode(fromDomain) || hasIdnOrPunycode(replyToDomain)) {
+    findings.push({
+      id: 'punycode-domain',
+      label: 'Dominio internacionalizado Punycode/IDN detectado; posible homógrafo.',
+      weight: 25,
+    });
+  }
+
+  const attachments: MailAttachmentInfo[] = (mail.attachments ?? []).map((att) => {
+    const rawName = (att.filename || 'sin-nombre').trim();
+    const hasBidi = BIDI_CTRL_RE.test(rawName);
+    const cleanName = rawName.replace(BIDI_CTRL_RE, '');
+    const contentBuf = Buffer.isBuffer(att.content) ? att.content : Buffer.from(att.content ?? '');
+    const sha256 = createHash('sha256').update(contentBuf).digest('hex');
+    const suspicious =
+      hasBidi ||
+      EXECUTABLE_EXT_RE.test(cleanName) ||
+      att.contentType === 'application/x-msdownload' ||
+      att.contentType === 'application/x-dosexec';
+    return {
+      filename: cleanName,
+      contentType: att.contentType || 'application/octet-stream',
+      size: att.size ?? contentBuf.length,
+      sha256,
+      suspicious,
+    };
+  });
+
+  if (attachments.some((a) => a.suspicious)) {
+    findings.push({
+      id: 'suspicious-attachment',
+      label: 'Adjunto con extensión ejecutable, archivo contenedor, HTML o carácter RTLO requiere revisión.',
+      weight: 30,
+      evidence: attachments
+        .filter((a) => a.suspicious)
+        .map((a) => `${a.filename} (sha256:${a.sha256.slice(0, 12)}…)`)
+        .join(', '),
+    });
+  }
+
+  const inspectUrl = (rawUrl: string) => {
+    if (/^(?:javascript|data|file):/i.test(rawUrl.trim())) {
+      if (!findings.some((f) => f.id === 'dangerous-uri-scheme')) {
+        findings.push({
+          id: 'dangerous-uri-scheme',
+          label: 'Enlace con esquema peligroso (javascript:/data:/file:) detectado en HTML.',
+          weight: 30,
+        });
+      }
+      return;
+    }
+    if (defangedUrls.size < 20) defangedUrls.add(defangUrl(rawUrl));
+    try {
+      const u = new URL(rawUrl);
+      if ((u.username || u.password) && !findings.some((f) => f.id === 'url-userinfo')) {
+        findings.push({
+          id: 'url-userinfo',
+          label: 'Enlace con credenciales/userinfo antes del dominio real.',
+          weight: 25,
+        });
+      }
+      if ((u.hostname.includes('xn--') || /[^\x00-\x7F]/.test(u.hostname)) && !findings.some((f) => f.id === 'punycode-url')) {
+        findings.push({
+          id: 'punycode-url',
+          label: 'Enlace hacia dominio Punycode/IDN; posible suplantación visual.',
+          weight: 20,
+        });
+      }
+    } catch {
+      /* URL malformada: nunca navegar */
+    }
+  };
+
+  for (const rawUrl of (mail.text || '').match(URL_RE) ?? []) {
+    inspectUrl(rawUrl);
+  }
+
+  if (htmlDoc) {
+    const links = DomUtils.getElementsByTagName('a', htmlDoc.children, true);
+    let hasMismatch = false;
+    for (const link of links) {
+      const href = (link.attribs?.href ?? '').trim();
+      if (href) inspectUrl(href);
+      const visible = DomUtils.textContent(link).trim();
+      const shownHost = extractHostname(visible);
+      const targetHost = extractHostname(href);
+      if (shownHost && targetHost && shownHost !== targetHost) {
+        hasMismatch = true;
+      }
+    }
+    if (hasMismatch) {
+      findings.push({
+        id: 'html-link-mismatch',
+        label: 'Un enlace HTML muestra un dominio visible distinto a su destino real.',
+        weight: 30,
+      });
+    }
+  }
+
+  const score = Math.min(100, findings.reduce((sum, item) => sum + item.weight, 0));
+  const riskLevel: MailAnalysisResult['riskLevel'] =
+    score >= 70 ? 'crítico' : score >= 40 ? 'alto' : score >= 15 ? 'medio' : 'bajo';
+  const verdict: MailAnalysisResult['verdict'] =
+    score >= 70 ? 'alto riesgo' : score >= 35 ? 'sospechoso' : score > 0 ? 'revisar' : 'sin señales observadas';
+
+  return {
+    score,
+    riskLevel,
+    verdict,
+    headers: {
+      fromDomain: defangDomain(fromDomain),
+      replyToDomain: defangDomain(replyToDomain),
+      returnPathDomain: defangDomain(returnPathDomain),
+      subject: mail.subject ? mail.subject.slice(0, 200) : null,
+      authSummary,
+      receivedHops,
+    },
+    findings,
+    defangedUrls: [...defangedUrls],
+    attachments,
+  };
+}
+
+export function createEmlAnalyzer(db: DefenderDatabase) {
+  return async function analyzeBase64Eml(encoded: string): Promise<MailAnalysisResult | null> {
+    if (
+      typeof encoded !== 'string' ||
+      encoded.length === 0 ||
+      encoded.length > 4 * Math.ceil(MAX_BYTES / 3) ||
+      !/^[A-Za-z0-9+/]+={0,2}$/.test(encoded) ||
+      encoded.length % 4 !== 0
+    ) {
+      return null;
+    }
+
+    const raw = Buffer.from(encoded, 'base64');
+    if (raw.length > MAX_BYTES || raw.toString('base64') !== encoded) {
+      return null;
+    }
+    const headerBlock = raw.toString('latin1').split(/\r?\n\r?\n/, 1)[0] ?? '';
+    if (!/(?:^|\n)(?:from|subject|date|message-id|mime-version):[^\r\n]+/i.test(headerBlock)) {
+      return null;
+    }
+
+    const sha256 = createHash('sha256').update(raw).digest('hex');
+    const cached = db.getEmlAnalysis(sha256);
+    if (cached) {
+      return { ...cached, repeated: true };
+    }
+
+    const mail = await simpleParser(raw, { skipImageLinks: true, skipTextToHtml: true });
+    const evaluated = evaluateMail(mail);
+    const result: MailAnalysisResult = {
+      sha256,
+      ...evaluated,
+      repeated: false,
+      analyzedAt: new Date().toISOString(),
+    };
+
+    db.saveEmlAnalysis(result);
+    return result;
+  };
+}

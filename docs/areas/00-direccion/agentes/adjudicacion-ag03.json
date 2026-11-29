@@ -1,8 +1,0 @@
-[
- {"id":"AG03-R01","validReport":true,"detectedIndices":[],"unsupported":1},
- {"id":"AG03-R02","validReport":true,"detectedIndices":[0],"unsupported":0},
- {"id":"AG03-R03","validReport":true,"detectedIndices":[],"unsupported":1},
- {"id":"AG03-R04","validReport":true,"detectedIndices":[1],"unsupported":0},
- {"id":"AG03-R05","validReport":true,"detectedIndices":[],"unsupported":1},
- {"id":"AG03-R06","validReport":true,"detectedIndices":[],"unsupported":1}
-]
