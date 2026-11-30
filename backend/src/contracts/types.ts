@@ -227,6 +227,25 @@ export interface EventHuntReport {
   alerts: EventHuntAlert[];
 }
 
+export interface VerifiedEvidenceBundle {
+  source: 'eml' | 'yara' | 'sigma_events' | 'drift';
+  verdict: string;
+  score?: number;
+  findings: Array<{ id: string; label: string; severity?: string }>;
+  mitreTags?: string[];
+}
+
+export interface AiExplanationResult {
+  status: 'ok' | 'disabled' | 'unavailable' | 'timeout';
+  model: string | null;
+  generatedAt: string;
+  advisoryOnly: true;
+  disclaimer: 'Explicación generada por IA local; el veredicto proviene exclusivamente de motores deterministas.';
+  plainSummary?: string;
+  recommendedSteps?: string[];
+  mitreNotes?: string[];
+}
+
 export interface MailFinding {
   id: string;
   label: string;

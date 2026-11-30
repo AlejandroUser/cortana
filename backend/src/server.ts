@@ -14,7 +14,8 @@ import { createSigmaRunner } from './detection/sigma-runner.js';
 import { createYaraRunner } from './detection/yara-runner.js';
 import { runPurpleBenchmark } from './detection/benchmark-runner.js';
 import { createEventHunter } from './detection/event-hunter.js';
-import type { BaselineSnapshot, CollectedChannelResult, YaraScanResult } from './contracts/types.js';
+import { createLocalAiExplainer, type LocalAiConfig } from './ai/local-explainer.js';
+import type { BaselineSnapshot, CollectedChannelResult, VerifiedEvidenceBundle, YaraScanResult } from './contracts/types.js';
 
 export interface CreateDefenderAppOptions {
   projectRoot: string;
@@ -25,6 +26,7 @@ export interface CreateDefenderAppOptions {
   scanYaraOverride?: (data: Buffer) => Promise<YaraScanResult>;
   collectEventsOverride?: () => Promise<{ collectedAt: string; channels: CollectedChannelResult[] }>;
   tiConfigOverride?: ThreatIntelConfig;
+  aiConfigOverride?: LocalAiConfig;
 }
 
 export function createDefenderApp(options: CreateDefenderAppOptions) {
@@ -43,6 +45,11 @@ export function createDefenderApp(options: CreateDefenderAppOptions) {
   });
   const sigma = createSigmaRunner({ projectRoot, db, runWorker: options.runSigmaWorker });
   const eventHunter = createEventHunter({ projectRoot, db, collectOverride: options.collectEventsOverride });
+  const aiExplainer = createLocalAiExplainer({
+    projectRoot,
+    fetcher: options.fetcher,
+    configOverride: options.aiConfigOverride,
+  });
   const isWindows = process.platform === 'win32' || Boolean(options.telemetry) || Boolean(options.collectEventsOverride);
   const frontendDist = path.join(projectRoot, 'frontend', 'dist');
 
@@ -53,12 +60,13 @@ export function createDefenderApp(options: CreateDefenderAppOptions) {
   app.get('/api/health', (c) =>
     c.json({
       application: 'cortana-defender',
-      version: '1.3.0',
+      version: '1.4.0',
       mode: 'local-zero-trust',
       windowsTelemetryAvailable: isWindows,
       sigmaEngineAvailable: fs.existsSync(path.join(projectRoot, 'backend', 'src', 'detection', 'python', 'campana_blue.py')),
       yaraEngineAvailable: fs.existsSync(path.join(projectRoot, 'backend', 'src', 'detection', 'python', 'yara_scanner.py')),
       threatIntelMode: threatIntel.status().mode,
+      aiExplainerMode: aiExplainer.status().mode,
     }),
   );
 
@@ -347,7 +355,31 @@ export function createDefenderApp(options: CreateDefenderAppOptions) {
     }
   });
 
-  // 6. Immutable Audit Log
+  // 6. Layer 3 Opt-In Local AI Explainer (127.0.0.1 only, advisoryOnly: true)
+  api.get('/ai/status', (c) => c.json(aiExplainer.status()));
+
+  api.post('/ai/explain', limitJsonPayload(12 * 1024), async (c) => {
+    try {
+      const body = c.get('jsonBody') as Partial<VerifiedEvidenceBundle>;
+      if (!body.source || !['eml', 'yara', 'sigma_events', 'drift'].includes(body.source) || !Array.isArray(body.findings)) {
+        return c.json({ error: 'Bundle de evidencia verificada inválido.' }, 400);
+      }
+      const result = await aiExplainer.explain({
+        source: body.source,
+        verdict: String(body.verdict ?? 'unknown'),
+        score: typeof body.score === 'number' ? body.score : undefined,
+        findings: body.findings,
+        mitreTags: Array.isArray(body.mitreTags) ? body.mitreTags : undefined,
+      });
+      db.recordAudit('local', 'ai.explain', 'ok', `source=${body.source} status=${result.status}`);
+      return c.json(result);
+    } catch (err) {
+      const status = (err as { status?: number })?.status ?? 400;
+      return c.json({ error: err instanceof Error ? err.message : 'Error en explicador IA local.' }, status as 400 | 500);
+    }
+  });
+
+  // 7. Immutable Audit Log
   api.get('/audit', (c) => c.json({ items: db.listAudit(60) }));
 
   app.route('/api', api);

@@ -155,6 +155,15 @@ interface EventHuntReportView {
   }>;
 }
 
+interface AiExplainView {
+  status: 'ok' | 'disabled' | 'unavailable' | 'timeout';
+  model: string | null;
+  advisoryOnly: true;
+  disclaimer: string;
+  plainSummary?: string;
+  recommendedSteps?: string[];
+}
+
 const fmtBool = (v: boolean | null | undefined) => (v === true ? 'Activo' : v === false ? 'Inactivo' : 'Desconocido');
 
 function downloadTextFile(filename: string, content: string, mime: string) {
@@ -210,6 +219,8 @@ export function App() {
   const [benchmarkRunning, setBenchmarkRunning] = useState(false);
   const [eventHunt, setEventHunt] = useState<EventHuntReportView | null>(null);
   const [huntingEvents, setHuntingEvents] = useState(false);
+  const [aiExplain, setAiExplain] = useState<AiExplainView | null>(null);
+  const [aiLoading, setAiLoading] = useState(false);
 
   const loadPosture = useCallback(async () => {
     setLoadingStatus(true);
@@ -442,11 +453,35 @@ export function App() {
     }
   };
 
+  const handleExplainEvidence = async (bundle: {
+    source: 'eml' | 'yara' | 'sigma_events' | 'drift';
+    verdict: string;
+    score?: number;
+    findings: Array<{ id: string; label: string; severity?: string }>;
+    mitreTags?: string[];
+  }) => {
+    setAiLoading(true);
+    try {
+      const res = await apiPost<AiExplainView>('/api/ai/explain', bundle);
+      setAiExplain(res);
+    } catch {
+      setAiExplain({
+        status: 'unavailable',
+        model: null,
+        advisoryOnly: true,
+        disclaimer: 'Explicación generada por IA local; el veredicto proviene exclusivamente de motores deterministas.',
+        plainSummary: 'No se pudo contactar al explicador IA local.',
+      });
+    } finally {
+      setAiLoading(false);
+    }
+  };
+
   return (
     <div className="soc-shell">
       <header className="soc-header">
         <div>
-          <span className="soc-badge">ZERO-TRUST LOCAL · v1.3</span>
+          <span className="soc-badge">ZERO-TRUST LOCAL · v1.4</span>
           <h1>Cortana Defender · SOC</h1>
         </div>
         <nav className="soc-nav" aria-label="Secciones SOC">
@@ -632,10 +667,40 @@ export function App() {
                     <span className={`risk-pill risk-${emlResult.riskLevel}`}>
                       Riesgo {emlResult.riskLevel.toUpperCase()} · {emlResult.score}/100
                     </span>
-                    <button className="btn-secondary" onClick={() => exportEmlMarkdown(emlResult)}>
-                      Exportar .MD
-                    </button>
+                    <div className="soc-nav">
+                      <button
+                        className="btn-secondary"
+                        disabled={aiLoading}
+                        onClick={() =>
+                          void handleExplainEvidence({
+                            source: 'eml',
+                            verdict: emlResult.verdict,
+                            score: emlResult.score,
+                            findings: emlResult.findings.map((f) => ({ id: f.id, label: f.label })),
+                          })
+                        }
+                      >
+                        {aiLoading ? 'Explicando…' : 'Explicar IA Local'}
+                      </button>
+                      <button className="btn-secondary" onClick={() => exportEmlMarkdown(emlResult)}>
+                        Exportar .MD
+                      </button>
+                    </div>
                   </div>
+                  {aiExplain && (
+                    <div className="pre-box">
+                      <strong>Capa 3 · IA Local ({aiExplain.status})</strong>
+                      <div>{aiExplain.plainSummary}</div>
+                      {aiExplain.recommendedSteps && aiExplain.recommendedSteps.length > 0 && (
+                        <ul>
+                          {aiExplain.recommendedSteps.map((s, i) => (
+                            <li key={i}>{s}</li>
+                          ))}
+                        </ul>
+                      )}
+                      <div className="muted">{aiExplain.disclaimer}</div>
+                    </div>
+                  )}
                   <p className="mono">SHA-256: {emlResult.sha256.slice(0, 24)}…</p>
                   <p className="muted">
                     From: <span className="mono">{emlResult.headers.fromDomain ?? 'unknown'}</span> · SPF:{' '}
