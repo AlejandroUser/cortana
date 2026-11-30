@@ -52,3 +52,32 @@ rule embedded_pe_header {
   condition:
     $mz at 0 and $dos
 }
+
+rule html_smuggling_pattern {
+  meta:
+    description = "Patron de HTML Smuggling (reconstruccion de payload en navegador via atob + Blob + createObjectURL)"
+    severity = "high"
+    category = "evasion"
+  strings:
+    $atob = "atob(" nocase
+    $blob = "new Blob(" nocase
+    $obj = "createObjectURL" nocase
+  condition:
+    $atob and $blob and $obj
+}
+
+rule windows_lolbins_downloader {
+  meta:
+    description = "Uso sospechoso de LOLBins de Windows (certutil, mshta, bitsadmin) para descarga o ejecucion remota"
+    severity = "high"
+    category = "lolbin"
+  strings:
+    $cert = "certutil" nocase
+    $urlcache = "-urlcache" nocase
+    $mshta = "mshta" nocase
+    $bits = "bitsadmin" nocase
+    $transfer = "/transfer" nocase
+    $http = "http" nocase
+  condition:
+    ($cert and $urlcache) or ($mshta and $http) or ($bits and $transfer)
+}

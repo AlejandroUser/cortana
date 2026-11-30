@@ -524,3 +524,113 @@ test('Capa 3 IA Local Explicativa v1.4: disabled por defecto, bloquea SSRF no-12
     appOn.close();
   }
 });
+
+test('Campaña Purple Team (5 Retos Permanentes): EML avanzado, YARA-X smuggling/LOLBins, Kill-Chain Windows y 0 FP', async () => {
+  const challengeFile = path.join(projectRoot, 'backend', 'tests', 'lab', 'cases', 'purple-challenges-v14.json');
+  const suite = JSON.parse(fs.readFileSync(challengeFile, 'utf8')) as {
+    emlCases: Array<{ id: string; expectedFindings: string[]; raw: string }>;
+    yaraCases: Array<{ id: string; expected: string; expectedRule?: string; payloadParts: string[] }>;
+    windowsSigmaCases: Array<{ id: string; expected: string; event: { recordId: number; eventId: number; channel: string; message: string } }>;
+    negativeEmlControls: Array<{ id: string; raw: string }>;
+  };
+
+  const { app, token, close } = createDefenderApp({
+    projectRoot,
+    dbPath: ':memory:',
+    collectEventsOverride: async () => ({
+      collectedAt: '2026-11-30T10:00:00Z',
+      channels: [
+        {
+          channel: 'Microsoft-Windows-PowerShell/Operational',
+          status: 'ok',
+          reason: null,
+          maxRecordId: 9010,
+          events: suite.windowsSigmaCases
+            .filter((c) => c.event.channel.includes('PowerShell'))
+            .map((c) => ({ ...c.event, at: '2026-11-30T09:59:00Z' })),
+        },
+        {
+          channel: 'Microsoft-Windows-TaskScheduler/Operational',
+          status: 'ok',
+          reason: null,
+          maxRecordId: 9010,
+          events: suite.windowsSigmaCases
+            .filter((c) => c.event.channel.includes('TaskScheduler'))
+            .map((c) => ({ ...c.event, at: '2026-11-30T09:59:00Z' })),
+        },
+        {
+          channel: 'System',
+          status: 'ok',
+          reason: null,
+          maxRecordId: 9010,
+          events: suite.windowsSigmaCases
+            .filter((c) => c.event.channel === 'System')
+            .map((c) => ({ ...c.event, at: '2026-11-30T09:59:00Z' })),
+        },
+      ],
+    }),
+  });
+
+  try {
+    // Reto 1: Phishing avanzado (.eml)
+    for (const c of suite.emlCases) {
+      const res = await makeReq(app, '/api/mail/analyze', {
+        method: 'POST',
+        headers: { 'x-cortana-token': token, 'content-type': 'application/json' },
+        body: JSON.stringify({ eml: Buffer.from(c.raw, 'utf8').toString('base64') }),
+      });
+      assert.equal(res.status, 200, c.id);
+      const data = (await res.json()) as { score: number; findings: Array<{ id: string }> };
+      const ids = new Set(data.findings.map((f) => f.id));
+      for (const expectedId of c.expectedFindings) {
+        assert.ok(ids.has(expectedId), `${c.id}: faltó hallazgo ${expectedId}`);
+      }
+      assert.ok(data.score >= 35, `${c.id}: score esperado >=35, recibido ${data.score}`);
+    }
+
+    // Reto 2: YARA-X HTML smuggling & LOLBins + benigno
+    for (const y of suite.yaraCases) {
+      const res = await makeReq(app, '/api/detection/yara', {
+        method: 'POST',
+        headers: { 'x-cortana-token': token, 'content-type': 'application/json' },
+        body: JSON.stringify({ data: Buffer.from(y.payloadParts.join(''), 'utf8').toString('base64'), filename: `${y.id}.txt` }),
+      });
+      assert.equal(res.status, 200, y.id);
+      const data = (await res.json()) as { status: string; matches: Array<{ rule: string }> };
+      assert.equal(data.status, y.expected, y.id);
+      if (y.expectedRule) {
+        assert.ok(data.matches.some((m) => m.rule === y.expectedRule), `${y.id}: faltó regla ${y.expectedRule}`);
+      }
+    }
+
+    // Reto 3 y 4: Kill-Chain Windows + Event Log Clear (y benigno 9004 no dispara)
+    const huntRes = await makeReq(app, '/api/detection/events/hunt', {
+      method: 'POST',
+      headers: { 'x-cortana-token': token, 'content-type': 'application/json' },
+      body: '{}',
+    });
+    assert.equal(huntRes.status, 200);
+    const hunt = (await huntRes.json()) as { evaluatedEvents: number; alerts: Array<{ recordId: number }> };
+    assert.equal(hunt.evaluatedEvents, 4);
+    const alertedRecords = new Set(hunt.alerts.map((a) => a.recordId));
+    assert.ok(alertedRecords.has(9001));
+    assert.ok(alertedRecords.has(9002));
+    assert.ok(alertedRecords.has(9003));
+    assert.equal(alertedRecords.has(9004), false, 'Evento benigno 9004 no debe generar falso positivo');
+
+    // Reto 5: Controles negativos de falsos positivos EML
+    for (const neg of suite.negativeEmlControls) {
+      const res = await makeReq(app, '/api/mail/analyze', {
+        method: 'POST',
+        headers: { 'x-cortana-token': token, 'content-type': 'application/json' },
+        body: JSON.stringify({ eml: Buffer.from(neg.raw, 'utf8').toString('base64') }),
+      });
+      assert.equal(res.status, 200, neg.id);
+      const data = (await res.json()) as { score: number; verdict: string };
+      assert.equal(data.score, 0, `${neg.id}: falso positivo detectado`);
+      assert.equal(data.verdict, 'sin señales observadas');
+    }
+  } finally {
+    close();
+  }
+});

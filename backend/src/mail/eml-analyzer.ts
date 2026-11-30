@@ -62,6 +62,17 @@ function parseAuthHeader(headerVal: string): { spf: string | null; dkim: string 
   return { spf, dkim, dmarc };
 }
 
+const DOUBLE_EXT_RE =
+  /\.(?:pdf|docx?|xlsx?|pptx?|txt|jpg|png)\.(?:exe|scr|msi|bat|cmd|ps1|js|vbs|hta|lnk|html|htm|svg|zip|iso)$/i;
+const PROTECTED_BRANDS: Array<{ brand: string; domains: string[] }> = [
+  { brand: 'microsoft', domains: ['microsoft.com', 'outlook.com', 'office.com'] },
+  { brand: 'google', domains: ['google.com', 'gmail.com'] },
+  { brand: 'paypal', domains: ['paypal.com'] },
+  { brand: 'apple', domains: ['apple.com', 'icloud.com'] },
+  { brand: 'dian', domains: ['dian.gov.co'] },
+  { brand: 'bancolombia', domains: ['bancolombia.com', 'bancolombia.com.co'] },
+];
+
 function evaluateMail(mail: ParsedMail): Omit<MailAnalysisResult, 'sha256' | 'repeated' | 'analyzedAt'> {
   const htmlDoc = mail.html ? parseDocument(mail.html) : null;
   const htmlVisibleText = htmlDoc ? DomUtils.textContent(htmlDoc) : '';
@@ -70,8 +81,27 @@ function evaluateMail(mail: ParsedMail): Omit<MailAnalysisResult, 'sha256' | 're
   const findings: MailFinding[] = [];
   const defangedUrls = new Set<string>();
 
-  const fromDomain = extractDomain(mail.from?.value?.[0]?.address);
+  const fromEntry = mail.from?.value?.[0];
+  const fromDomain = extractDomain(fromEntry?.address);
+  const fromDisplayName = (fromEntry?.name ?? '').toLowerCase();
   const replyToDomain = extractDomain(mail.replyTo?.value?.[0]?.address);
+
+  if (fromDomain && fromDisplayName) {
+    for (const entry of PROTECTED_BRANDS) {
+      if (
+        fromDisplayName.includes(entry.brand) &&
+        !entry.domains.some((d) => fromDomain === d || fromDomain.endsWith(`.${d}`))
+      ) {
+        findings.push({
+          id: 'display-name-spoofing',
+          label: `El nombre visible simula la marca "${entry.brand}" pero el dominio remitente real no coincide.`,
+          weight: 25,
+          evidence: `${entry.brand} ≠ ${defangDomain(fromDomain)}`,
+        });
+        break;
+      }
+    }
+  }
   const returnPathRaw = mail.headers.get('return-path');
   const returnPathStr = typeof returnPathRaw === 'string' ? returnPathRaw : (returnPathRaw as { text?: string })?.text ?? '';
   const returnPathDomain = extractDomain(returnPathStr);
@@ -168,6 +198,18 @@ function evaluateMail(mail: ParsedMail): Omit<MailAnalysisResult, 'sha256' | 're
     };
   });
 
+  if (attachments.some((a) => DOUBLE_EXT_RE.test(a.filename))) {
+    findings.push({
+      id: 'double-extension-attachment',
+      label: 'Adjunto con doble extensión engañosa (ej. .pdf.html / .pdf.exe) detectado.',
+      weight: 30,
+      evidence: attachments
+        .filter((a) => DOUBLE_EXT_RE.test(a.filename))
+        .map((a) => a.filename)
+        .join(', '),
+    });
+  }
+
   if (attachments.some((a) => a.suspicious)) {
     findings.push({
       id: 'suspicious-attachment',
@@ -207,6 +249,20 @@ function evaluateMail(mail: ParsedMail): Omit<MailAnalysisResult, 'sha256' | 're
           label: 'Enlace hacia dominio Punycode/IDN; posible suplantación visual.',
           weight: 20,
         });
+      }
+      for (const paramKey of ['redirect', 'url', 'next', 'target', 'goto', 'continue']) {
+        const paramVal = u.searchParams.get(paramKey);
+        if (paramVal && /^https?:\/\//i.test(paramVal)) {
+          const nestedHost = extractHostname(paramVal);
+          if (nestedHost && nestedHost !== u.hostname.toLowerCase() && !findings.some((f) => f.id === 'open-redirect-url')) {
+            findings.push({
+              id: 'open-redirect-url',
+              label: 'Enlace con parámetro de redirección externa sospechoso (open redirect).',
+              weight: 25,
+              evidence: `${defangDomain(u.hostname)} -> ${defangDomain(nestedHost)}`,
+            });
+          }
+        }
       }
     } catch {
       /* URL malformada: nunca navegar */

@@ -18,6 +18,8 @@ detection:
             - 'FromBase64String'
             - 'DownloadString'
             - 'Invoke-Expression'
+            - 'Net.WebClient'
+            - 'Invoke-WebRequest'
     condition: selection_id and selection_content
 ---
 title: Windows Defender Desactivado o Configuracion Alterada
@@ -56,6 +58,7 @@ detection:
         message|contains:
             - '\Temp\'
             - '\Public\'
+            - '\AppData\'
             - 'powershell'
     condition: selection_id and selection_path
 ---
