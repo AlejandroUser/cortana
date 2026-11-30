@@ -1,3 +1,4 @@
+from datetime import datetime, timezone
 import hashlib
 import json
 import pathlib
@@ -56,6 +57,7 @@ def evaluate_events(events: list, rules_path: pathlib.Path = RULES_FILE) -> dict
         try:
             channel = str(item.get("channel", ""))
             ev = Event(
+                timestamp=datetime.now(timezone.utc),
                 logsource=EventLogSource(product="windows", service=_service_for_channel(channel)),
                 data={"eventId": item["eventId"], "message": str(item.get("message", "")), "channel": channel},
             )
