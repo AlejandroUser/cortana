@@ -180,6 +180,53 @@ export interface BenchmarkReport {
   failures: BenchmarkCaseOutcome[];
 }
 
+export interface EventCursorRecord {
+  channel: string;
+  lastRecordId: number;
+  updatedAt: string;
+}
+
+export interface RawWindowsEvent {
+  channel: string;
+  eventId: number;
+  recordId: number;
+  at: string;
+  provider?: string;
+  message: string;
+}
+
+export interface CollectedChannelResult {
+  channel: string;
+  status: 'ok' | 'unknown';
+  reason: string | null;
+  maxRecordId: number;
+  events: RawWindowsEvent[];
+}
+
+export interface EventHuntAlert {
+  id: string;
+  kind: 'sigma_match' | 'anti_forensics_log_reset';
+  severity: 'critical' | 'high' | 'medium' | 'low';
+  channel: string;
+  recordId: number | null;
+  eventId: number | null;
+  at: string;
+  ruleId: string;
+  title: string;
+  mitreTags: string[];
+  excerpt: string;
+}
+
+export interface EventHuntReport {
+  id: string;
+  huntedAt: string;
+  rulesSha256: string | null;
+  evaluatedEvents: number;
+  unknownEvents: number;
+  channels: Array<{ channel: string; status: 'ok' | 'unknown'; reason: string | null; newEvents: number; lastRecordId: number }>;
+  alerts: EventHuntAlert[];
+}
+
 export interface MailFinding {
   id: string;
   label: string;

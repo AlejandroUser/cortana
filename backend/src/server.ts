@@ -13,7 +13,8 @@ import { createThreatIntelService, type ThreatIntelConfig } from './radar/threat
 import { createSigmaRunner } from './detection/sigma-runner.js';
 import { createYaraRunner } from './detection/yara-runner.js';
 import { runPurpleBenchmark } from './detection/benchmark-runner.js';
-import type { BaselineSnapshot, YaraScanResult } from './contracts/types.js';
+import { createEventHunter } from './detection/event-hunter.js';
+import type { BaselineSnapshot, CollectedChannelResult, YaraScanResult } from './contracts/types.js';
 
 export interface CreateDefenderAppOptions {
   projectRoot: string;
@@ -22,6 +23,7 @@ export interface CreateDefenderAppOptions {
   fetcher?: typeof fetch;
   runSigmaWorker?: () => Promise<Record<string, unknown>>;
   scanYaraOverride?: (data: Buffer) => Promise<YaraScanResult>;
+  collectEventsOverride?: () => Promise<{ collectedAt: string; channels: CollectedChannelResult[] }>;
   tiConfigOverride?: ThreatIntelConfig;
 }
 
@@ -40,7 +42,8 @@ export function createDefenderApp(options: CreateDefenderAppOptions) {
     configOverride: options.tiConfigOverride,
   });
   const sigma = createSigmaRunner({ projectRoot, db, runWorker: options.runSigmaWorker });
-  const isWindows = process.platform === 'win32' || Boolean(options.telemetry);
+  const eventHunter = createEventHunter({ projectRoot, db, collectOverride: options.collectEventsOverride });
+  const isWindows = process.platform === 'win32' || Boolean(options.telemetry) || Boolean(options.collectEventsOverride);
   const frontendDist = path.join(projectRoot, 'frontend', 'dist');
 
   const app = new Hono();
@@ -50,7 +53,7 @@ export function createDefenderApp(options: CreateDefenderAppOptions) {
   app.get('/api/health', (c) =>
     c.json({
       application: 'cortana-defender',
-      version: '1.2.0',
+      version: '1.3.0',
       mode: 'local-zero-trust',
       windowsTelemetryAvailable: isWindows,
       sigmaEngineAvailable: fs.existsSync(path.join(projectRoot, 'backend', 'src', 'detection', 'python', 'campana_blue.py')),
@@ -299,6 +302,26 @@ export function createDefenderApp(options: CreateDefenderAppOptions) {
       return c.json({ error: message }, 500);
     } finally {
       benchmarkRunning = false;
+    }
+  });
+
+  api.get('/detection/events', (c) =>
+    c.json({
+      latest: eventHunter.latest(),
+      cursors: eventHunter.cursors(),
+    }),
+  );
+
+  api.post('/detection/events/hunt', limitJsonPayload(1024), async (c) => {
+    if (!isWindows) return c.json({ error: 'Caza de eventos disponible solo en Windows.' }, 503);
+    try {
+      const report = await eventHunter.hunt();
+      return c.json(report);
+    } catch (err) {
+      const status = (err as { status?: number })?.status ?? 503;
+      const message = err instanceof Error ? err.message : 'No se pudo completar la caza de eventos.';
+      db.recordAudit('local', 'detection.events.hunt', 'error', message);
+      return c.json({ error: message }, status as 409 | 503);
     }
   });
 

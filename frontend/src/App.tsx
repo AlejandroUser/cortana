@@ -133,6 +133,28 @@ interface BenchmarkReportView {
   failures: Array<{ id: string; engine: string; expected: string; actual: string }>;
 }
 
+interface EventHuntReportView {
+  id: string;
+  huntedAt: string;
+  rulesSha256: string | null;
+  evaluatedEvents: number;
+  unknownEvents: number;
+  channels: Array<{ channel: string; status: 'ok' | 'unknown'; reason: string | null; newEvents: number; lastRecordId: number }>;
+  alerts: Array<{
+    id: string;
+    kind: string;
+    severity: string;
+    channel: string;
+    recordId: number | null;
+    eventId: number | null;
+    at: string;
+    ruleId: string;
+    title: string;
+    mitreTags: string[];
+    excerpt: string;
+  }>;
+}
+
 const fmtBool = (v: boolean | null | undefined) => (v === true ? 'Activo' : v === false ? 'Inactivo' : 'Desconocido');
 
 function downloadTextFile(filename: string, content: string, mime: string) {
@@ -186,6 +208,8 @@ export function App() {
   const [yaraRunning, setYaraRunning] = useState(false);
   const [benchmark, setBenchmark] = useState<BenchmarkReportView | null>(null);
   const [benchmarkRunning, setBenchmarkRunning] = useState(false);
+  const [eventHunt, setEventHunt] = useState<EventHuntReportView | null>(null);
+  const [huntingEvents, setHuntingEvents] = useState(false);
 
   const loadPosture = useCallback(async () => {
     setLoadingStatus(true);
@@ -235,14 +259,16 @@ export function App() {
   const loadDetection = useCallback(async () => {
     setDetectionError('');
     try {
-      const [j, a, bm] = await Promise.all([
+      const [j, a, bm, eh] = await Promise.all([
         apiGet<{ items: DetectionJob[] }>('/api/detection/jobs'),
         apiGet<{ items: AuditEntry[] }>('/api/audit'),
         apiGet<{ latest: BenchmarkReportView | null }>('/api/detection/benchmark').catch(() => ({ latest: null })),
+        apiGet<{ latest: EventHuntReportView | null }>('/api/detection/events').catch(() => ({ latest: null })),
       ]);
       setJobs(j.items);
       setAudit(a.items);
       setBenchmark(bm.latest);
+      setEventHunt(eh.latest);
     } catch (e) {
       setDetectionError(e instanceof Error ? e.message : 'No se pudo cargar historial de detección/auditoría.');
     }
@@ -402,11 +428,25 @@ export function App() {
     }
   };
 
+  const handleHuntEvents = async () => {
+    setHuntingEvents(true);
+    setDetectionError('');
+    try {
+      const res = await apiPost<EventHuntReportView>('/api/detection/events/hunt', {});
+      setEventHunt(res);
+      await loadDetection();
+    } catch (e) {
+      setDetectionError(e instanceof Error ? e.message : 'Error cazando eventos reales de Windows.');
+    } finally {
+      setHuntingEvents(false);
+    }
+  };
+
   return (
     <div className="soc-shell">
       <header className="soc-header">
         <div>
-          <span className="soc-badge">ZERO-TRUST LOCAL · v1.2</span>
+          <span className="soc-badge">ZERO-TRUST LOCAL · v1.3</span>
           <h1>Cortana Defender · SOC</h1>
         </div>
         <nav className="soc-nav" aria-label="Secciones SOC">
@@ -752,7 +792,58 @@ export function App() {
 
               <div className="action-box">
                 <div className="card-head">
-                  <h3>Motor pySigma (Tri-Estado)</h3>
+                  <h3>Caza en Logs Reales Windows (pySigma)</h3>
+                  <button className="btn-primary" onClick={() => void handleHuntEvents()} disabled={huntingEvents}>
+                    {huntingEvents ? 'Analizando…' : 'Analizar Eventos Recientes'}
+                  </button>
+                </div>
+                {eventHunt ? (
+                  <div className="result-box">
+                    <p className="muted">
+                      Evaluados: <strong>{eventHunt.evaluatedEvents}</strong> · Alertas:{' '}
+                      <strong>{eventHunt.alerts.length}</strong> · Unknown: <strong>{eventHunt.unknownEvents}</strong>
+                    </p>
+                    <div className="scroll-list">
+                      {eventHunt.channels.map((ch) => (
+                        <div key={ch.channel} className="list-row">
+                          <span className={`risk-pill ${ch.status === 'ok' ? 'risk-bajo' : 'risk-medio'}`}>
+                            {ch.status.toUpperCase()}
+                          </span>
+                          <div className="mono">
+                            {ch.channel} · nuevos: {ch.newEvents} · cursor #{ch.lastRecordId}{' '}
+                            {ch.reason ? `(${ch.reason})` : ''}
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                    {eventHunt.alerts.length > 0 && (
+                      <div className="scroll-list">
+                        {eventHunt.alerts.map((al) => (
+                          <div key={al.id} className="list-row">
+                            <span className={`risk-pill ${al.severity === 'critical' ? 'risk-crítico' : 'risk-alto'}`}>
+                              {al.severity}
+                            </span>
+                            <div>
+                              <strong>{al.title}</strong>
+                              <div className="mono">
+                                {al.channel} · Record #{al.recordId ?? 'n/a'} · Event {al.eventId ?? 'n/a'} ·{' '}
+                                {al.mitreTags.join(', ')}
+                              </div>
+                              {al.excerpt && <div className="muted">{al.excerpt}</div>}
+                            </div>
+                          </div>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+                ) : (
+                  <p className="muted">Sin cazas de eventos reales ejecutadas todavía.</p>
+                )}
+              </div>
+
+              <div className="action-box">
+                <div className="card-head">
+                  <h3>Motor pySigma (Campaña Fixtures)</h3>
                   <button className="btn-primary" onClick={() => void handleRunSigma()} disabled={sigmaRunning}>
                     {sigmaRunning ? 'Ejecutando…' : 'Ejecutar Campaña Sigma'}
                   </button>

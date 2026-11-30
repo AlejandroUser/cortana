@@ -1,0 +1,78 @@
+title: PowerShell Script Block Ofuscado o Descarga en Memoria
+id: 7a4c1e10-9a11-4f4e-9b11-105900100001
+status: stable
+description: Detecta Event ID 4104 con patrones de ofuscacion Base64 o ejecucion dinamica en memoria.
+level: high
+tags:
+    - attack.execution
+    - attack.t1059.001
+logsource:
+    product: windows
+    service: powershell
+detection:
+    selection_id:
+        eventId: 4104
+    selection_content:
+        message|contains:
+            - '-EncodedCommand'
+            - 'FromBase64String'
+            - 'DownloadString'
+            - 'Invoke-Expression'
+    condition: selection_id and selection_content
+---
+title: Windows Defender Desactivado o Configuracion Alterada
+id: 7a4c1e10-9a11-4f4e-9b11-156200100002
+status: stable
+description: Detecta desactivacion de proteccion en tiempo real (5001) o modificacion de configuracion Defender (5007).
+level: critical
+tags:
+    - attack.defense_evasion
+    - attack.t1562.001
+logsource:
+    product: windows
+    service: windefend
+detection:
+    selection:
+        eventId:
+            - 5001
+            - 5007
+    condition: selection
+---
+title: Nueva Tarea Programada con Ruta Sospechosa
+id: 7a4c1e10-9a11-4f4e-9b11-105300500003
+status: stable
+description: Detecta registro de tarea programada (Event ID 106) asociada a rutas temporales o PowerShell.
+level: high
+tags:
+    - attack.persistence
+    - attack.t1053.005
+logsource:
+    product: windows
+    service: taskscheduler
+detection:
+    selection_id:
+        eventId: 106
+    selection_path:
+        message|contains:
+            - '\Temp\'
+            - '\Public\'
+            - 'powershell'
+    condition: selection_id and selection_path
+---
+title: Registro de Eventos de Windows Borrado (Anti-Forense)
+id: 7a4c1e10-9a11-4f4e-9b11-107000100004
+status: stable
+description: Detecta limpieza del Event Log de Windows (Event ID 104 en System o 1102 en Security).
+level: critical
+tags:
+    - attack.defense_evasion
+    - attack.t1070.001
+logsource:
+    product: windows
+    service: system
+detection:
+    selection:
+        eventId:
+            - 104
+            - 1102
+    condition: selection

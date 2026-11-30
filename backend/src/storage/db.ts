@@ -6,6 +6,8 @@ import type {
   BaselineRecord,
   BenchmarkReport,
   DetectionJobRecord,
+  EventCursorRecord,
+  EventHuntReport,
   MailAnalysisResult,
 } from '../contracts/types.js';
 
@@ -77,6 +79,19 @@ export class DefenderDatabase {
         created_at TEXT NOT NULL,
         passed INTEGER NOT NULL,
         total_cases INTEGER NOT NULL,
+        summary_json TEXT NOT NULL
+      );
+
+      CREATE TABLE IF NOT EXISTS event_cursors (
+        channel TEXT PRIMARY KEY,
+        last_record_id INTEGER NOT NULL,
+        updated_at TEXT NOT NULL
+      );
+
+      CREATE TABLE IF NOT EXISTS event_hunts (
+        id TEXT PRIMARY KEY,
+        created_at TEXT NOT NULL,
+        alerts_count INTEGER NOT NULL,
         summary_json TEXT NOT NULL
       );
     `);
@@ -270,6 +285,42 @@ export class DefenderDatabase {
       .prepare('SELECT summary_json FROM benchmark_runs ORDER BY created_at DESC LIMIT ?')
       .all(Math.max(1, Math.min(limit, 30))) as Array<{ summary_json: string }>;
     return rows.map((r) => JSON.parse(r.summary_json) as BenchmarkReport);
+  }
+
+  public listEventCursors(): EventCursorRecord[] {
+    const rows = this.db
+      .prepare('SELECT channel, last_record_id, updated_at FROM event_cursors ORDER BY channel ASC')
+      .all() as Array<{ channel: string; last_record_id: number; updated_at: string }>;
+    return rows.map((r) => ({ channel: r.channel, lastRecordId: Number(r.last_record_id), updatedAt: r.updated_at }));
+  }
+
+  public getEventCursor(channel: string): number | null {
+    const row = this.db.prepare('SELECT last_record_id FROM event_cursors WHERE channel = ?').get(channel) as
+      | { last_record_id: number }
+      | undefined;
+    return row ? Number(row.last_record_id) : null;
+  }
+
+  public setEventCursor(channel: string, lastRecordId: number): void {
+    this.db
+      .prepare('INSERT OR REPLACE INTO event_cursors (channel, last_record_id, updated_at) VALUES (?, ?, ?)')
+      .run(channel, lastRecordId, new Date().toISOString());
+  }
+
+  public saveEventHunt(report: EventHuntReport): void {
+    this.db
+      .prepare('INSERT OR REPLACE INTO event_hunts (id, created_at, alerts_count, summary_json) VALUES (?, ?, ?, ?)')
+      .run(report.id, report.huntedAt, report.alerts.length, JSON.stringify(report));
+    this.db
+      .prepare('DELETE FROM event_hunts WHERE id NOT IN (SELECT id FROM event_hunts ORDER BY created_at DESC LIMIT 30)')
+      .run();
+  }
+
+  public listEventHunts(limit = 10): EventHuntReport[] {
+    const rows = this.db
+      .prepare('SELECT summary_json FROM event_hunts ORDER BY created_at DESC LIMIT ?')
+      .all(Math.max(1, Math.min(limit, 30))) as Array<{ summary_json: string }>;
+    return rows.map((r) => JSON.parse(r.summary_json) as EventHuntReport);
   }
 
   public close(): void {

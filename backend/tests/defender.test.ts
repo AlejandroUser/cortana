@@ -362,3 +362,87 @@ test('Higiene de Corpus Purple Lab: solo dominios RFC 2606 y cero EICAR literal 
     }
   }
 });
+
+test('Caza de Logs Reales v1.3: evalúa PowerShell 4104 con pySigma, reporta unknown y detecta borrado anti-forense', async () => {
+  let pass = 0;
+  const { app, token, close } = createDefenderApp({
+    projectRoot,
+    dbPath: ':memory:',
+    collectEventsOverride: async () => {
+      pass++;
+      if (pass === 1) {
+        return {
+          collectedAt: '2026-11-30T09:00:00Z',
+          channels: [
+            {
+              channel: 'Microsoft-Windows-PowerShell/Operational',
+              status: 'ok',
+              reason: null,
+              maxRecordId: 500,
+              events: [
+                {
+                  channel: 'Microsoft-Windows-PowerShell/Operational',
+                  eventId: 4104,
+                  recordId: 500,
+                  at: '2026-11-30T08:59:00Z',
+                  message: 'powershell.exe -EncodedCommand SQBFAFgA https://malicious.invalid/payload',
+                },
+              ],
+            },
+            {
+              channel: 'Security',
+              status: 'unknown',
+              reason: 'access_denied_requires_admin',
+              maxRecordId: 0,
+              events: [],
+            },
+          ],
+        };
+      }
+      // Segunda pasada: maxRecordId cae a 2 (< cursor 500) -> alerta crítica anti-forense!
+      return {
+        collectedAt: '2026-11-30T09:05:00Z',
+        channels: [
+          {
+            channel: 'Microsoft-Windows-PowerShell/Operational',
+            status: 'ok',
+            reason: null,
+            maxRecordId: 2,
+            events: [],
+          },
+        ],
+      };
+    },
+  });
+
+  try {
+    const r1 = await makeReq(app, '/api/detection/events/hunt', {
+      method: 'POST',
+      headers: { 'x-cortana-token': token, 'content-type': 'application/json' },
+      body: '{}',
+    });
+    assert.equal(r1.status, 200);
+    const d1 = (await r1.json()) as {
+      evaluatedEvents: number;
+      channels: Array<{ channel: string; status: string }>;
+      alerts: Array<{ kind: string; ruleId: string; excerpt: string }>;
+    };
+    assert.equal(d1.evaluatedEvents, 1);
+    assert.equal(d1.channels.find((c) => c.channel === 'Security')?.status, 'unknown');
+    assert.equal(d1.alerts.length, 1);
+    assert.equal(d1.alerts[0]?.kind, 'sigma_match');
+    assert.ok(d1.alerts[0]?.excerpt.includes('hxxps://malicious[.]invalid'));
+
+    // Segunda corrida -> detecta borrado/reinicio de Event Log (RecordId 2 < 500)
+    const r2 = await makeReq(app, '/api/detection/events/hunt', {
+      method: 'POST',
+      headers: { 'x-cortana-token': token, 'content-type': 'application/json' },
+      body: '{}',
+    });
+    assert.equal(r2.status, 200);
+    const d2 = (await r2.json()) as { alerts: Array<{ kind: string; severity: string; ruleId: string }> };
+    assert.ok(d2.alerts.some((a) => a.kind === 'anti_forensics_log_reset' && a.severity === 'critical'));
+  } finally {
+    close();
+  }
+});
