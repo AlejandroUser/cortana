@@ -634,3 +634,76 @@ test('Campaña Purple Team (5 Retos Permanentes): EML avanzado, YARA-X smuggling
     close();
   }
 });
+
+test('Watchdog & Alert Inbox v2.0: deduplica alertas por fingerprint, soporta ack/mute y refleja conteo en /api/health', async () => {
+  const { app, token, close } = createDefenderApp({
+    projectRoot,
+    dbPath: ':memory:',
+    telemetry: {
+      readStatus: async () => ({
+        checkedAt: '2026-12-04T18:00:00Z',
+        defender: { service: true, realtime: false, signaturesAt: null },
+        firewall: [{ name: 'Public', enabled: 'True' }],
+        detections: 0,
+        scanEvents: [],
+        threatEvents: [],
+        physical: { encryption: 'On', tpm: { present: true, ready: true }, secureBoot: true },
+        windows: { release: '26H2', build: '26300', revision: 1 },
+      }),
+      readPosture: async () => ({
+        checkedAt: '2026-12-04T18:00:00Z',
+        softwareCount: 0,
+        software: [],
+        persistence: [],
+        listeningPorts: [],
+        sectionsStatus: { software: 'ok', persistence: 'ok', ports: 'ok' },
+        warnings: [],
+      }),
+      getScanState: async () => null,
+      startQuickScan: async () => ({ state: 'solicitado', requested: Date.now(), baseline: 0 }),
+    },
+    collectEventsOverride: async () => ({ collectedAt: '2026-12-04T18:00:00Z', channels: [] }),
+  });
+
+  try {
+    // Primer barrido -> crea alerta crítica por realtime=false
+    const s1 = await makeReq(app, '/api/watchdog/run-now', {
+      method: 'POST',
+      headers: { 'x-cortana-token': token, 'content-type': 'application/json' },
+      body: '{}',
+    });
+    assert.equal(s1.status, 200);
+    const d1 = (await s1.json()) as { newAlerts: number; totalAlerts: number };
+    assert.equal(d1.newAlerts, 1);
+
+    // Segundo barrido con el mismo problema -> deduplica (newAlerts=0, occurrences=2)
+    const s2 = await makeReq(app, '/api/watchdog/run-now', {
+      method: 'POST',
+      headers: { 'x-cortana-token': token, 'content-type': 'application/json' },
+      body: '{}',
+    });
+    const d2 = (await s2.json()) as { newAlerts: number };
+    assert.equal(d2.newAlerts, 0);
+
+    const listRes = await makeReq(app, '/api/alerts?status=open', { headers: { 'x-cortana-token': token } });
+    const listData = (await listRes.json()) as { items: Array<{ id: string; occurrences: number }> };
+    assert.equal(listData.items.length, 1);
+    assert.equal(listData.items[0]?.occurrences, 2);
+
+    const health1 = (await (await makeReq(app, '/api/health')).json()) as { version: string; openHighAlerts: number };
+    assert.equal(health1.version, '2.0.0');
+    assert.equal(health1.openHighAlerts, 1);
+
+    // Ack reduce openHighAlerts a 0
+    const ackRes = await makeReq(app, `/api/alerts/${listData.items[0]!.id}/ack`, {
+      method: 'POST',
+      headers: { 'x-cortana-token': token, 'content-type': 'application/json' },
+      body: '{}',
+    });
+    assert.equal(ackRes.status, 200);
+    const health2 = (await (await makeReq(app, '/api/health')).json()) as { openHighAlerts: number };
+    assert.equal(health2.openHighAlerts, 0);
+  } finally {
+    close();
+  }
+});

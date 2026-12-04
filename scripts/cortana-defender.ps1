@@ -1,29 +1,28 @@
 ﻿param(
-    [ValidateSet('start', 'mobile', 'desktop', 'doctor', 'test', 'benchmark')]
+    [ValidateSet('start', 'mobile', 'desktop', 'doctor', 'test', 'benchmark', 'install-startup', 'uninstall-startup')]
     [string]$Action = 'start',
     [switch]$NoPersist
 )
 $ErrorActionPreference = 'Stop'
 $Root = Split-Path -Parent $PSScriptRoot
+$StartupLink = Join-Path ([Environment]::GetFolderPath('Startup')) 'Cortana Defender.lnk'
 
 switch ($Action) {
     'doctor' {
-        Write-Host "=== Cortana Defender v1.1 · Doctor ===" -ForegroundColor Cyan
+        Write-Host "=== Cortana Defender v2.0.0 · Doctor ===" -ForegroundColor Cyan
         Write-Host "Node: $(node -v)"
         Write-Host "Python: $(python --version 2>&1)"
-        $pySigma = Test-Path "$Root\.local\blue-tools\python-packages\sigma"
-        $yaraX = Test-Path "$Root\.local\blue-tools\python-packages\yara_x"
-        Write-Host "pySigma local: $pySigma"
-        Write-Host "YARA-X local: $yaraX"
-        $mobileCfg = Test-Path "$Root\.local\mobile\config.json"
-        Write-Host "Config móvil Tailscale: $mobileCfg"
-        $feBuilt = Test-Path "$Root\frontend\dist\index.html"
-        Write-Host "Frontend SOC compilado: $feBuilt"
-        $exeBuilt = Test-Path "$Root\.local\desktop\CortanaDefender.exe"
-        Write-Host "App nativa WebView2: $exeBuilt"
+        Write-Host "pySigma local: $(Test-Path "$Root\.local\blue-tools\python-packages\sigma")"
+        Write-Host "YARA-X local: $(Test-Path "$Root\.local\blue-tools\python-packages\yara_x")"
+        Write-Host "Config móvil Tailscale: $(Test-Path "$Root\.local\mobile\config.json")"
+        Write-Host "Config IA Local (.local/ai-config.json): $(Test-Path "$Root\.local\ai-config.json")"
+        Write-Host "Config Threat Intel (.local/ti-config.json): $(Test-Path "$Root\.local\ti-config.json")"
+        Write-Host "Frontend SOC compilado: $(Test-Path "$Root\frontend\dist\index.html")"
+        Write-Host "App nativa WebView2 Tray: $(Test-Path "$Root\.local\desktop\CortanaDefender.exe")"
+        Write-Host "Inicio automático Windows: $(Test-Path $StartupLink)"
         try {
             $health = Invoke-RestMethod -Uri "http://127.0.0.1:4317/api/health" -TimeoutSec 2
-            Write-Host "Servidor local (4317): ACTIVO (v$($health.version) · TI=$($health.threatIntelMode))" -ForegroundColor Green
+            Write-Host "Servidor local (4317): ACTIVO (v$($health.version) · TI=$($health.threatIntelMode) · IA=$($health.aiExplainerMode) · Alertas=$($health.openAlerts) [$($health.openHighAlerts) High/Crit])" -ForegroundColor Green
         } catch {
             Write-Host "Servidor local (4317): DETENIDO" -ForegroundColor Yellow
         }
@@ -52,6 +51,25 @@ switch ($Action) {
             & "$Root\desktop\build-defender.ps1"
         }
         Start-Process -FilePath $exe
+    }
+    'install-startup' {
+        $exe = "$Root\.local\desktop\CortanaDefender.exe"
+        if (-not (Test-Path $exe)) { & "$Root\desktop\build-defender.ps1" }
+        $ws = New-Object -ComObject WScript.Shell
+        $sc = $ws.CreateShortcut($StartupLink)
+        $sc.TargetPath = $exe
+        $sc.WorkingDirectory = Split-Path -Parent $exe
+        $sc.Description = 'Cortana Defender v2.0 · SOC Local Zero-Trust'
+        $sc.Save()
+        Write-Host "Inicio automático registrado: $StartupLink" -ForegroundColor Green
+    }
+    'uninstall-startup' {
+        if (Test-Path $StartupLink) {
+            Remove-Item -Force $StartupLink
+            Write-Host "Inicio automático eliminado." -ForegroundColor Yellow
+        } else {
+            Write-Host "No había acceso directo en Startup."
+        }
     }
     'mobile' {
         Push-Location "$Root\backend"

@@ -1,0 +1,199 @@
+import { createHash, randomUUID } from 'node:crypto';
+import type { BaselineSnapshot, EventHuntReport, WatchdogStatus } from '../contracts/types.js';
+import type { DefenderDatabase } from '../storage/db.js';
+import type { TelemetryService } from '../telemetry/defender.js';
+import { computeDrift } from '../telemetry/baseline-drift.js';
+
+function fp(parts: string[]): string {
+  return createHash('sha256').update(parts.join('|')).digest('hex').slice(0, 32);
+}
+
+export interface WatchdogOptions {
+  db: DefenderDatabase;
+  telemetry: TelemetryService;
+  runEventHunt: () => Promise<EventHuntReport>;
+  isWindows: boolean;
+  intervalMs?: number;
+}
+
+export function createWatchdog(options: WatchdogOptions) {
+  const { db, telemetry, runEventHunt, isWindows } = options;
+  const intervalMs = Math.max(30_000, options.intervalMs ?? 5 * 60_000);
+
+  let timer: NodeJS.Timeout | null = null;
+  let paused = false;
+  let running = false;
+  let lastRunAt: string | null = null;
+  let lastResult: WatchdogStatus['lastResult'] = 'never';
+  let lastError: string | null = null;
+
+  async function runSweep(): Promise<{ newAlerts: number; totalAlerts: number; status: WatchdogStatus }> {
+    if (running) {
+      throw Object.assign(new Error('Watchdog ya está ejecutando un barrido.'), { status: 409 });
+    }
+    if (!isWindows) {
+      lastRunAt = new Date().toISOString();
+      lastResult = 'unknown';
+      lastError = 'Telemetría Windows no disponible en esta plataforma.';
+      return { newAlerts: 0, totalAlerts: 0, status: getStatus() };
+    }
+
+    running = true;
+    const seenAt = new Date().toISOString();
+    let newAlerts = 0;
+    let totalAlerts = 0;
+    let hadError = false;
+    const errors: string[] = [];
+
+    try {
+      // 1. Windows Event Log pySigma Hunt
+      try {
+        const hunt = await runEventHunt();
+        for (const al of hunt.alerts) {
+          totalAlerts++;
+          const res = db.upsertAlert({
+            id: randomUUID(),
+            fingerprint: fp(['sigma_events', al.channel, al.ruleId, String(al.recordId ?? 'reset')]),
+            severity: al.severity,
+            source: 'sigma_events',
+            title: al.title,
+            summary: al.excerpt || `${al.channel} · Event ${al.eventId ?? 'n/a'} · Record #${al.recordId ?? 'n/a'}`,
+            provenance: {
+              kind: al.kind,
+              channel: al.channel,
+              recordId: al.recordId,
+              eventId: al.eventId,
+              ruleId: al.ruleId,
+              mitreTags: al.mitreTags,
+            },
+            seenAt,
+          });
+          if (res.isNew) newAlerts++;
+        }
+      } catch (err) {
+        hadError = true;
+        errors.push(err instanceof Error ? err.message : 'Error en caza de eventos');
+      }
+
+      // 2. Defender Health + Baseline Drift
+      try {
+        const [statusSnap, postureSnap] = await Promise.all([telemetry.readStatus(), telemetry.readPosture()]);
+        if (statusSnap.defender?.service === false || statusSnap.defender?.realtime === false) {
+          totalAlerts++;
+          const res = db.upsertAlert({
+            id: randomUUID(),
+            fingerprint: fp(['defender_health', 'realtime_disabled']),
+            severity: 'critical',
+            source: 'defender_health',
+            title: 'Protección en tiempo real de Microsoft Defender desactivada',
+            summary: `service=${String(statusSnap.defender?.service)}, realtime=${String(statusSnap.defender?.realtime)}`,
+            provenance: { checkedAt: statusSnap.checkedAt, defender: statusSnap.defender },
+            seenAt,
+          });
+          if (res.isNew) newAlerts++;
+        }
+
+        const activeBaseline = db.getActiveBaseline();
+        if (activeBaseline) {
+          const current: BaselineSnapshot = {
+            capturedAt: seenAt,
+            posture: postureSnap,
+            securityControls: {
+              defenderService: statusSnap.defender?.service ?? null,
+              defenderRealtime: statusSnap.defender?.realtime ?? null,
+              firewall: statusSnap.firewall ?? null,
+            },
+          };
+          const drift = computeDrift(activeBaseline, current);
+          if (drift.integrity === 'tampered') {
+            totalAlerts++;
+            const res = db.upsertAlert({
+              id: randomUUID(),
+              fingerprint: fp(['drift', 'baseline_tampered', activeBaseline.id]),
+              severity: 'critical',
+              source: 'drift',
+              title: 'Integridad de línea base comprometida (tampered)',
+              summary: `El SHA-256 de la línea base ${activeBaseline.id} no coincide con su snapshot guardado.`,
+              provenance: { baselineId: activeBaseline.id, integrity: drift.integrity },
+              seenAt,
+            });
+            if (res.isNew) newAlerts++;
+          }
+          for (const f of drift.findings) {
+            if (f.severity !== 'critical' && f.severity !== 'high') continue;
+            totalAlerts++;
+            const res = db.upsertAlert({
+              id: randomUUID(),
+              fingerprint: fp(['drift', f.section, f.kind, f.key]),
+              severity: f.severity,
+              source: 'drift',
+              title: `Drift ${f.severity.toUpperCase()} en ${f.section}: ${f.kind}`,
+              summary: f.summary,
+              provenance: { section: f.section, kind: f.kind, key: f.key, driftSha256: drift.driftSha256 },
+              seenAt,
+            });
+            if (res.isNew) newAlerts++;
+          }
+        }
+      } catch (err) {
+        hadError = true;
+        errors.push(err instanceof Error ? err.message : 'Error leyendo telemetría/drift');
+      }
+
+      lastRunAt = seenAt;
+      lastResult = hadError ? 'degraded' : 'ok';
+      lastError = errors.length ? errors.join(' | ').slice(0, 300) : null;
+      db.recordAudit(
+        'system',
+        'watchdog.sweep',
+        hadError ? 'error' : 'ok',
+        `new=${newAlerts} total=${totalAlerts} result=${lastResult}`,
+      );
+      return { newAlerts, totalAlerts, status: getStatus() };
+    } finally {
+      running = false;
+    }
+  }
+
+  function start(): void {
+    if (timer || !isWindows) return;
+    timer = setInterval(() => {
+      if (!paused && !running) {
+        void runSweep().catch(() => {
+          /* estado registrado en lastResult/lastError */
+        });
+      }
+    }, intervalMs);
+    timer.unref();
+  }
+
+  function stop(): void {
+    if (timer) {
+      clearInterval(timer);
+      timer = null;
+    }
+  }
+
+  function setPaused(next: boolean): WatchdogStatus {
+    paused = Boolean(next);
+    db.recordAudit('local', 'watchdog.toggle', 'ok', `paused=${paused}`);
+    return getStatus();
+  }
+
+  function getStatus(): WatchdogStatus {
+    const counts = db.getAlertCounts();
+    return {
+      enabled: isWindows,
+      paused,
+      running,
+      intervalMs,
+      lastRunAt,
+      lastResult,
+      lastError,
+      openAlerts: counts.open,
+      openHighAlerts: counts.openHigh,
+    };
+  }
+
+  return { start, stop, runSweep, setPaused, getStatus };
+}

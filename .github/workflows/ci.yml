@@ -25,6 +25,15 @@ jobs:
       - name: Run backend tests
         working-directory: backend
         run: npm test
+      - name: Install Python detection deps for Purple Team Benchmark
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Run Purple Team Benchmark Gate (28/28)
+        working-directory: backend
+        run: |
+          pip install --quiet pySigma yara-x
+          npx tsx src/detection/benchmark-runner.ts --no-persist
 
   frontend:
     runs-on: ubuntu-latest

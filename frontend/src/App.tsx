@@ -1,7 +1,31 @@
 import { useCallback, useEffect, useState } from 'react';
 import { apiGet, apiPost } from './api';
 
-type Tab = 'posture' | 'mail' | 'radar' | 'detection';
+type Tab = 'alerts' | 'posture' | 'mail' | 'radar' | 'detection';
+
+interface AlertItemView {
+  id: string;
+  severity: 'critical' | 'high' | 'medium' | 'low';
+  source: string;
+  status: 'open' | 'ack' | 'muted';
+  title: string;
+  summary: string;
+  firstSeenAt: string;
+  lastSeenAt: string;
+  occurrences: number;
+}
+
+interface WatchdogView {
+  enabled: boolean;
+  paused: boolean;
+  running: boolean;
+  intervalMs: number;
+  lastRunAt: string | null;
+  lastResult: string;
+  lastError: string | null;
+  openAlerts: number;
+  openHighAlerts: number;
+}
 
 interface DefenderStatus {
   checkedAt: string;
@@ -186,7 +210,12 @@ function fileToBase64(file: File): Promise<string> {
 }
 
 export function App() {
-  const [tab, setTab] = useState<Tab>('posture');
+  const [tab, setTab] = useState<Tab>('alerts');
+  const [alerts, setAlerts] = useState<AlertItemView[]>([]);
+  const [alertFilter, setAlertFilter] = useState<'open' | 'ack' | 'muted' | 'all'>('open');
+  const [watchdog, setWatchdog] = useState<WatchdogView | null>(null);
+  const [sweeping, setSweeping] = useState(false);
+  const [alertsError, setAlertsError] = useState('');
   const [status, setStatus] = useState<DefenderStatus | null>(null);
   const [posture, setPosture] = useState<EndpointPosture | null>(null);
   const [scanMsg, setScanMsg] = useState<string>('');
@@ -285,15 +314,63 @@ export function App() {
     }
   }, []);
 
-  useEffect(() => {
-    void loadPosture();
-  }, [loadPosture]);
+  const loadAlerts = useCallback(async () => {
+    setAlertsError('');
+    try {
+      const query = alertFilter === 'all' ? '' : `?status=${alertFilter}`;
+      const [al, wd] = await Promise.all([
+        apiGet<{ items: AlertItemView[] }>(`/api/alerts${query}`),
+        apiGet<WatchdogView>('/api/watchdog/status'),
+      ]);
+      setAlerts(al.items);
+      setWatchdog(wd);
+    } catch (e) {
+      setAlertsError(e instanceof Error ? e.message : 'No se pudieron cargar las alertas.');
+    }
+  }, [alertFilter]);
 
   useEffect(() => {
+    void loadAlerts();
+    void loadPosture();
+  }, [loadAlerts, loadPosture]);
+
+  useEffect(() => {
+    if (tab === 'alerts') void loadAlerts();
     if (tab === 'mail') void loadMailHistory();
     if (tab === 'radar' && !radarSources.length) void loadRadar();
     if (tab === 'detection') void loadDetection();
-  }, [tab, loadMailHistory, loadRadar, loadDetection, radarSources.length]);
+  }, [tab, loadAlerts, loadMailHistory, loadRadar, loadDetection, radarSources.length]);
+
+  const handleSweepNow = async () => {
+    setSweeping(true);
+    setAlertsError('');
+    try {
+      await apiPost('/api/watchdog/run-now', {});
+      await loadAlerts();
+    } catch (e) {
+      setAlertsError(e instanceof Error ? e.message : 'Error ejecutando barrido.');
+    } finally {
+      setSweeping(false);
+    }
+  };
+
+  const handleToggleWatchdog = async () => {
+    try {
+      const next = await apiPost<WatchdogView>('/api/watchdog/toggle', { paused: !watchdog?.paused });
+      setWatchdog(next);
+    } catch (e) {
+      setAlertsError(e instanceof Error ? e.message : 'Error cambiando estado del Watchdog.');
+    }
+  };
+
+  const handleAlertAction = async (id: string, action: 'ack' | 'mute') => {
+    try {
+      await apiPost(`/api/alerts/${id}/${action}`, {});
+      await loadAlerts();
+    } catch (e) {
+      setAlertsError(e instanceof Error ? e.message : 'Error actualizando alerta.');
+    }
+  };
 
   const handleQuickScan = async () => {
     setScanMsg('');
@@ -481,10 +558,13 @@ export function App() {
     <div className="soc-shell">
       <header className="soc-header">
         <div>
-          <span className="soc-badge">ZERO-TRUST LOCAL · v1.4</span>
+          <span className="soc-badge">ZERO-TRUST LOCAL · v2.0</span>
           <h1>Cortana Defender · SOC</h1>
         </div>
         <nav className="soc-nav" aria-label="Secciones SOC">
+          <button className={tab === 'alerts' ? 'active' : ''} onClick={() => setTab('alerts')}>
+            Alertas {watchdog && watchdog.openAlerts > 0 ? `(${watchdog.openAlerts})` : ''}
+          </button>
           <button className={tab === 'posture' ? 'active' : ''} onClick={() => setTab('posture')}>
             Postura PC
           </button>
@@ -501,6 +581,97 @@ export function App() {
       </header>
 
       <main className="soc-main">
+        {tab === 'alerts' && (
+          <section className="card">
+            <div className="card-head">
+              <div>
+                <h2>Bandeja Unificada de Alertas (Watchdog)</h2>
+                <p className="muted">
+                  Estado: <strong>{watchdog?.paused ? 'Pausado' : watchdog?.enabled ? 'Vigilando' : 'Solo manual'}</strong> ·
+                  Último barrido: <strong>{watchdog?.lastRunAt ? watchdog.lastRunAt.slice(11, 19) + ' UTC' : 'pendiente'}</strong> ·
+                  Resultado: <strong>{watchdog?.lastResult ?? 'never'}</strong>
+                </p>
+              </div>
+              <div className="soc-nav">
+                <button className="btn-primary" onClick={() => void handleSweepNow()} disabled={sweeping}>
+                  {sweeping ? 'Barriendo…' : 'Barrido Ahora'}
+                </button>
+                <button className="btn-secondary" onClick={() => void handleToggleWatchdog()}>
+                  {watchdog?.paused ? 'Reanudar' : 'Pausar'}
+                </button>
+              </div>
+            </div>
+            <div className="soc-nav">
+              {(['open', 'ack', 'muted', 'all'] as const).map((f) => (
+                <button
+                  key={f}
+                  className={alertFilter === f ? 'active' : ''}
+                  onClick={() => setAlertFilter(f)}
+                >
+                  {f === 'open' ? 'Abiertas' : f === 'ack' ? 'Reconocidas' : f === 'muted' ? 'Silenciadas' : 'Todas'}
+                </button>
+              ))}
+            </div>
+            {alertsError && <p className="alert-err">{alertsError}</p>}
+            {aiExplain && (
+              <div className="pre-box">
+                <strong>Capa 3 · IA Local ({aiExplain.status})</strong>
+                <div>{aiExplain.plainSummary}</div>
+                {aiExplain.recommendedSteps && aiExplain.recommendedSteps.length > 0 && (
+                  <ul>
+                    {aiExplain.recommendedSteps.map((s, i) => <li key={i}>{s}</li>)}
+                  </ul>
+                )}
+                <div className="muted">{aiExplain.disclaimer}</div>
+              </div>
+            )}
+            <div className="scroll-list" style={{ marginTop: 12 }}>
+              {alerts.length === 0 ? (
+                <p className="muted">Sin alertas en esta vista. Usa «Barrido Ahora» para evaluar tu PC.</p>
+              ) : (
+                alerts.map((al) => (
+                  <div key={al.id} className="list-row">
+                    <span className={`risk-pill ${al.severity === 'critical' ? 'risk-crítico' : al.severity === 'high' ? 'risk-alto' : 'risk-medio'}`}>
+                      {al.severity.toUpperCase()}
+                    </span>
+                    <div style={{ flex: 1 }}>
+                      <strong>{al.title}</strong> <span className="pill">{al.source}</span>{' '}
+                      <span className="pill">×{al.occurrences}</span>
+                      <div className="mono">{al.summary}</div>
+                      <div className="muted">Última vez: {al.lastSeenAt} · Estado: {al.status}</div>
+                      <div className="soc-nav" style={{ marginTop: 6 }}>
+                        {al.status === 'open' && (
+                          <>
+                            <button className="btn-secondary" onClick={() => void handleAlertAction(al.id, 'ack')}>
+                              Reconocer (Ack)
+                            </button>
+                            <button className="btn-secondary" onClick={() => void handleAlertAction(al.id, 'mute')}>
+                              Silenciar
+                            </button>
+                          </>
+                        )}
+                        <button
+                          className="btn-secondary"
+                          disabled={aiLoading}
+                          onClick={() =>
+                            void handleExplainEvidence({
+                              source: al.source === 'drift' ? 'drift' : 'sigma_events',
+                              verdict: al.severity,
+                              findings: [{ id: al.source, label: al.title, severity: al.severity }],
+                            })
+                          }
+                        >
+                          Explicar IA Local
+                        </button>
+                      </div>
+                    </div>
+                  </div>
+                ))
+              )}
+            </div>
+          </section>
+        )}
+
         {tab === 'posture' && (
           <section className="soc-grid">
             <article className="card">
@@ -770,8 +941,16 @@ export function App() {
               {mailHistory.length > 0 && (
                 <div className="history-box">
                   <h3>Historial EML ({mailHistory.length})</h3>
-                  {mailHistory.slice(0, 5).map((item) => (
-                    <div key={item.sha256} className="list-row">
+                  {mailHistory.slice(0, 8).map((item) => (
+                    <div
+                      key={item.sha256}
+                      className="list-row"
+                      style={{ cursor: 'pointer' }}
+                      onClick={() => {
+                        setEmlResult(item);
+                        setAiExplain(null);
+                      }}
+                    >
                       <span className={`risk-pill risk-${item.riskLevel}`}>{item.score}/100</span>
                       <span className="mono">{item.headers.subject || item.sha256.slice(0, 14)}</span>
                     </div>

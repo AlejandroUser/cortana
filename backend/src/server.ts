@@ -15,7 +15,8 @@ import { createYaraRunner } from './detection/yara-runner.js';
 import { runPurpleBenchmark } from './detection/benchmark-runner.js';
 import { createEventHunter } from './detection/event-hunter.js';
 import { createLocalAiExplainer, type LocalAiConfig } from './ai/local-explainer.js';
-import type { BaselineSnapshot, CollectedChannelResult, VerifiedEvidenceBundle, YaraScanResult } from './contracts/types.js';
+import { createWatchdog } from './watchdog/watchdog.js';
+import type { AlertStatus, BaselineSnapshot, CollectedChannelResult, VerifiedEvidenceBundle, YaraScanResult } from './contracts/types.js';
 
 export interface CreateDefenderAppOptions {
   projectRoot: string;
@@ -27,6 +28,7 @@ export interface CreateDefenderAppOptions {
   collectEventsOverride?: () => Promise<{ collectedAt: string; channels: CollectedChannelResult[] }>;
   tiConfigOverride?: ThreatIntelConfig;
   aiConfigOverride?: LocalAiConfig;
+  watchdogIntervalMs?: number;
 }
 
 export function createDefenderApp(options: CreateDefenderAppOptions) {
@@ -51,24 +53,34 @@ export function createDefenderApp(options: CreateDefenderAppOptions) {
     configOverride: options.aiConfigOverride,
   });
   const isWindows = process.platform === 'win32' || Boolean(options.telemetry) || Boolean(options.collectEventsOverride);
+  const watchdog = createWatchdog({
+    db,
+    telemetry,
+    runEventHunt: () => eventHunter.hunt(),
+    isWindows,
+    intervalMs: options.watchdogIntervalMs,
+  });
   const frontendDist = path.join(projectRoot, 'frontend', 'dist');
 
   const app = new Hono();
   app.use('*', zeroTrustHeaders());
 
-  // Public local health endpoint (no sensitive data)
-  app.get('/api/health', (c) =>
-    c.json({
+  // Public local health endpoint (counts only, zero sensitive details)
+  app.get('/api/health', (c) => {
+    const counts = db.getAlertCounts();
+    return c.json({
       application: 'cortana-defender',
-      version: '1.4.0',
+      version: '2.0.0',
       mode: 'local-zero-trust',
       windowsTelemetryAvailable: isWindows,
       sigmaEngineAvailable: fs.existsSync(path.join(projectRoot, 'backend', 'src', 'detection', 'python', 'campana_blue.py')),
       yaraEngineAvailable: fs.existsSync(path.join(projectRoot, 'backend', 'src', 'detection', 'python', 'yara_scanner.py')),
       threatIntelMode: threatIntel.status().mode,
       aiExplainerMode: aiExplainer.status().mode,
-    }),
-  );
+      openAlerts: counts.open,
+      openHighAlerts: counts.openHigh,
+    });
+  });
 
   // Authenticated API router
   const api = new Hono();
@@ -379,7 +391,46 @@ export function createDefenderApp(options: CreateDefenderAppOptions) {
     }
   });
 
-  // 7. Immutable Audit Log
+  // 7. Unified Alert Inbox & Local Watchdog
+  api.get('/alerts', (c) => {
+    const rawStatus = c.req.query('status');
+    const filter = rawStatus && ['open', 'ack', 'muted'].includes(rawStatus) ? (rawStatus as AlertStatus) : undefined;
+    return c.json({ items: db.listAlerts(filter, 80), counts: db.getAlertCounts() });
+  });
+
+  api.post('/alerts/:id/ack', limitJsonPayload(1024), (c) => {
+    const updated = db.updateAlertStatus(c.req.param('id'), 'ack');
+    if (!updated) return c.json({ error: 'Alerta no encontrada.' }, 404);
+    db.recordAudit('local', 'alerts.ack', 'ok', `id=${updated.id}`);
+    return c.json({ alert: updated });
+  });
+
+  api.post('/alerts/:id/mute', limitJsonPayload(1024), (c) => {
+    const updated = db.updateAlertStatus(c.req.param('id'), 'muted');
+    if (!updated) return c.json({ error: 'Alerta no encontrada.' }, 404);
+    db.recordAudit('local', 'alerts.mute', 'ok', `id=${updated.id}`);
+    return c.json({ alert: updated });
+  });
+
+  api.get('/watchdog/status', (c) => c.json(watchdog.getStatus()));
+
+  api.post('/watchdog/run-now', limitJsonPayload(1024), async (c) => {
+    try {
+      const result = await watchdog.runSweep();
+      return c.json(result);
+    } catch (err) {
+      const status = (err as { status?: number })?.status ?? 503;
+      return c.json({ error: err instanceof Error ? err.message : 'Error en barrido Watchdog.' }, status as 409 | 503);
+    }
+  });
+
+  api.post('/watchdog/toggle', limitJsonPayload(1024), (c) => {
+    const body = c.get('jsonBody') as { paused?: boolean };
+    const next = typeof body.paused === 'boolean' ? body.paused : !watchdog.getStatus().paused;
+    return c.json(watchdog.setPaused(next));
+  });
+
+  // 8. Immutable Audit Log
   api.get('/audit', (c) => c.json({ items: db.listAudit(60) }));
 
   app.route('/api', api);
@@ -424,6 +475,10 @@ export function createDefenderApp(options: CreateDefenderAppOptions) {
     app,
     token,
     db,
-    close: () => db.close(),
+    watchdog,
+    close: () => {
+      watchdog.stop();
+      db.close();
+    },
   };
 }

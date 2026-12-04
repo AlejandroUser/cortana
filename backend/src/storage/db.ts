@@ -2,6 +2,10 @@ import { DatabaseSync } from 'node:sqlite';
 import { mkdirSync } from 'node:fs';
 import { dirname } from 'node:path';
 import type {
+  AlertRecord,
+  AlertSeverity,
+  AlertSource,
+  AlertStatus,
   AuditLogEntry,
   BaselineRecord,
   BenchmarkReport,
@@ -93,6 +97,20 @@ export class DefenderDatabase {
         created_at TEXT NOT NULL,
         alerts_count INTEGER NOT NULL,
         summary_json TEXT NOT NULL
+      );
+
+      CREATE TABLE IF NOT EXISTS alerts (
+        id TEXT PRIMARY KEY,
+        fingerprint TEXT NOT NULL UNIQUE,
+        severity TEXT NOT NULL,
+        source TEXT NOT NULL,
+        status TEXT NOT NULL DEFAULT 'open',
+        title TEXT NOT NULL,
+        summary TEXT NOT NULL,
+        provenance_json TEXT NOT NULL,
+        first_seen_at TEXT NOT NULL,
+        last_seen_at TEXT NOT NULL,
+        occurrences INTEGER NOT NULL DEFAULT 1
       );
     `);
   }
@@ -321,6 +339,107 @@ export class DefenderDatabase {
       .prepare('SELECT summary_json FROM event_hunts ORDER BY created_at DESC LIMIT ?')
       .all(Math.max(1, Math.min(limit, 30))) as Array<{ summary_json: string }>;
     return rows.map((r) => JSON.parse(r.summary_json) as EventHuntReport);
+  }
+
+  public upsertAlert(input: {
+    id: string;
+    fingerprint: string;
+    severity: AlertSeverity;
+    source: AlertSource;
+    title: string;
+    summary: string;
+    provenance: Record<string, unknown>;
+    seenAt: string;
+  }): { alert: AlertRecord; isNew: boolean } {
+    const existing = this.db
+      .prepare('SELECT * FROM alerts WHERE fingerprint = ?')
+      .get(input.fingerprint) as Record<string, unknown> | undefined;
+
+    if (existing) {
+      const nextOcc = Number(existing.occurrences) + 1;
+      const nextStatus = existing.status === 'ack' ? 'open' : String(existing.status);
+      this.db
+        .prepare(
+          `UPDATE alerts
+           SET severity = ?, title = ?, summary = ?, provenance_json = ?, last_seen_at = ?, occurrences = ?, status = ?
+           WHERE fingerprint = ?`,
+        )
+        .run(
+          input.severity,
+          input.title,
+          input.summary,
+          JSON.stringify(input.provenance),
+          input.seenAt,
+          nextOcc,
+          nextStatus,
+          input.fingerprint,
+        );
+      const updated = this.db.prepare('SELECT * FROM alerts WHERE fingerprint = ?').get(input.fingerprint) as Record<string, unknown>;
+      return { alert: this.mapAlert(updated), isNew: false };
+    }
+
+    this.db
+      .prepare(
+        `INSERT INTO alerts
+         (id, fingerprint, severity, source, status, title, summary, provenance_json, first_seen_at, last_seen_at, occurrences)
+         VALUES (?, ?, ?, ?, 'open', ?, ?, ?, ?, ?, 1)`,
+      )
+      .run(
+        input.id,
+        input.fingerprint,
+        input.severity,
+        input.source,
+        input.title,
+        input.summary,
+        JSON.stringify(input.provenance),
+        input.seenAt,
+        input.seenAt,
+      );
+    const created = this.db.prepare('SELECT * FROM alerts WHERE id = ?').get(input.id) as Record<string, unknown>;
+    return { alert: this.mapAlert(created), isNew: true };
+  }
+
+  public listAlerts(status?: AlertStatus, limit = 60): AlertRecord[] {
+    const capped = Math.max(1, Math.min(limit, 200));
+    const rows = status
+      ? (this.db
+          .prepare('SELECT * FROM alerts WHERE status = ? ORDER BY last_seen_at DESC LIMIT ?')
+          .all(status, capped) as Array<Record<string, unknown>>)
+      : (this.db
+          .prepare('SELECT * FROM alerts ORDER BY last_seen_at DESC LIMIT ?')
+          .all(capped) as Array<Record<string, unknown>>);
+    return rows.map((r) => this.mapAlert(r));
+  }
+
+  public updateAlertStatus(id: string, status: AlertStatus): AlertRecord | null {
+    const res = this.db.prepare('UPDATE alerts SET status = ? WHERE id = ?').run(status, id);
+    if (!res.changes) return null;
+    const row = this.db.prepare('SELECT * FROM alerts WHERE id = ?').get(id) as Record<string, unknown> | undefined;
+    return row ? this.mapAlert(row) : null;
+  }
+
+  public getAlertCounts(): { open: number; openHigh: number } {
+    const openRow = this.db.prepare("SELECT COUNT(*) AS c FROM alerts WHERE status = 'open'").get() as { c: number };
+    const highRow = this.db
+      .prepare("SELECT COUNT(*) AS c FROM alerts WHERE status = 'open' AND severity IN ('critical', 'high')")
+      .get() as { c: number };
+    return { open: Number(openRow?.c ?? 0), openHigh: Number(highRow?.c ?? 0) };
+  }
+
+  private mapAlert(row: Record<string, unknown>): AlertRecord {
+    return {
+      id: String(row.id),
+      fingerprint: String(row.fingerprint),
+      severity: row.severity as AlertSeverity,
+      source: row.source as AlertSource,
+      status: row.status as AlertStatus,
+      title: String(row.title),
+      summary: String(row.summary),
+      provenance: JSON.parse(String(row.provenance_json)) as Record<string, unknown>,
+      firstSeenAt: String(row.first_seen_at),
+      lastSeenAt: String(row.last_seen_at),
+      occurrences: Number(row.occurrences),
+    };
   }
 
   public close(): void {

@@ -180,7 +180,9 @@ export function createMobileGateway(options: MobileGatewayOptions): http.Server 
         return send(200, 'text/plain', 'Sesión cerrada.');
       }
 
-      const body = ['GET', 'HEAD'].includes(req.method ?? '') ? undefined : await readBody(512 * 1024);
+      const maxProxyBytes =
+        req.method === 'POST' && url.pathname === '/api/detection/yara' ? 3 * 1024 * 1024 : 512 * 1024;
+      const body = ['GET', 'HEAD'].includes(req.method ?? '') ? undefined : await readBody(maxProxyBytes);
       if (body === null) return send(413, 'text/plain', 'Petición demasiado grande.');
 
       const controller = new AbortController();

@@ -246,6 +246,36 @@ export interface AiExplanationResult {
   mitreNotes?: string[];
 }
 
+export type AlertStatus = 'open' | 'ack' | 'muted';
+export type AlertSeverity = 'critical' | 'high' | 'medium' | 'low';
+export type AlertSource = 'sigma_events' | 'drift' | 'defender_health';
+
+export interface AlertRecord {
+  id: string;
+  fingerprint: string;
+  severity: AlertSeverity;
+  source: AlertSource;
+  status: AlertStatus;
+  title: string;
+  summary: string;
+  provenance: Record<string, unknown>;
+  firstSeenAt: string;
+  lastSeenAt: string;
+  occurrences: number;
+}
+
+export interface WatchdogStatus {
+  enabled: boolean;
+  paused: boolean;
+  running: boolean;
+  intervalMs: number;
+  lastRunAt: string | null;
+  lastResult: 'ok' | 'degraded' | 'unknown' | 'never';
+  lastError: string | null;
+  openAlerts: number;
+  openHighAlerts: number;
+}
+
 export interface MailFinding {
   id: string;
   label: string;
