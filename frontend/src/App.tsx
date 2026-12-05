@@ -1,5 +1,22 @@
 import { useCallback, useEffect, useState } from 'react';
 import { apiDelete, apiGet, apiGetText, apiPost } from './api';
+import { AlertDrawer, type DrawerAlertItem } from './components/AlertDrawer';
+import { CommandPalette, type CommandItem } from './components/CommandPalette';
+import { DropZone } from './components/DropZone';
+import {
+  IconBell,
+  IconBook,
+  IconCheck,
+  IconDownload,
+  IconLaptop,
+  IconMail,
+  IconRadar,
+  IconSearch,
+  IconShield,
+  IconSparkles,
+  IconTerminal,
+} from './components/Icons';
+import { KpiStrip } from './components/KpiStrip';
 
 type Tab = 'alerts' | 'posture' | 'mail' | 'radar' | 'detection';
 
@@ -261,8 +278,30 @@ export function App() {
   } | null>(null);
   const [confirmBulkAck, setConfirmBulkAck] = useState(false);
   const [confirmRevokeId, setConfirmRevokeId] = useState<string | null>(null);
+  const [selectedAlert, setSelectedAlert] = useState<DrawerAlertItem | null>(null);
+  const [cmdOpen, setCmdOpen] = useState(false);
+  const [toasts, setToasts] = useState<Array<{ id: number; text: string; tone: 'ok' | 'err' }>>([]);
   const [downloadsInfo, setDownloadsInfo] = useState<{ directory: string; items: ScannedDownloadView[]; lastMsg?: string } | null>(null);
   const [scanningDownloads, setScanningDownloads] = useState(false);
+
+  const pushToast = useCallback((text: string, tone: 'ok' | 'err' = 'ok') => {
+    const id = Date.now() + Math.floor(Math.random() * 1000);
+    setToasts((prev) => [...prev.slice(-2), { id, text, tone }]);
+    setTimeout(() => {
+      setToasts((prev) => prev.filter((t) => t.id !== id));
+    }, 3400);
+  }, []);
+
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
+        e.preventDefault();
+        setCmdOpen((v) => !v);
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, []);
   const [status, setStatus] = useState<DefenderStatus | null>(null);
   const [posture, setPosture] = useState<EndpointPosture | null>(null);
   const [scanMsg, setScanMsg] = useState<string>('');
@@ -442,9 +481,13 @@ export function App() {
   const handleAlertAction = async (id: string, action: 'ack' | 'mute') => {
     try {
       await apiPost(`/api/alerts/${encodeURIComponent(id)}/${action}`, {});
+      pushToast(action === 'ack' ? 'Alerta reconocida (Ack).' : 'Alerta silenciada.');
+      if (selectedAlert?.id === id) setSelectedAlert(null);
       await loadAlerts();
     } catch (e) {
-      setAlertsError(e instanceof Error ? e.message : 'Error actualizando alerta.');
+      const msg = e instanceof Error ? e.message : 'Error actualizando alerta.';
+      setAlertsError(msg);
+      pushToast(msg, 'err');
     }
   };
 
@@ -454,14 +497,23 @@ export function App() {
       const ids = alerts.filter((a) => a.status === 'open').map((a) => a.id);
       await apiPost('/api/alerts/bulk-ack', { confirmed: true, ids });
       setConfirmBulkAck(false);
+      setSelectedAlert(null);
+      pushToast(`Reconocidas ${ids.length} alertas abiertas.`);
       await loadAlerts();
     } catch (e) {
-      setAlertsError(e instanceof Error ? e.message : 'Error reconociendo alertas en lote.');
+      const msg = e instanceof Error ? e.message : 'Error reconociendo alertas en lote.';
+      setAlertsError(msg);
+      pushToast(msg, 'err');
     }
   };
 
-  const handleOpenPlaybook = async (alertId: string) => {
+  const handleOpenPlaybook = async (alertId: string, alertObj?: AlertItemView) => {
     setAlertsError('');
+    const target = alertObj ?? alerts.find((a) => a.id === alertId) ?? null;
+    if (target) {
+      setSelectedAlert(target);
+      setAiExplain(null);
+    }
     try {
       const res = await apiGet<{ alertId: string; playbook: PlaybookView }>(`/api/alerts/${encodeURIComponent(alertId)}/playbook`);
       setActivePlaybook(res);
@@ -479,8 +531,11 @@ export function App() {
         text,
         format === 'md' ? 'text/markdown; charset=utf-8' : 'application/json; charset=utf-8',
       );
+      pushToast(`Paquete forense exportado (.${format}).`);
     } catch (e) {
-      setAlertsError(e instanceof Error ? e.message : 'No se pudo exportar el paquete forense.');
+      const msg = e instanceof Error ? e.message : 'No se pudo exportar el paquete forense.';
+      setAlertsError(msg);
+      pushToast(msg, 'err');
     }
   };
 
@@ -497,9 +552,12 @@ export function App() {
         expiresDays: allowDraft.expiresDays,
       });
       setAllowDraft(null);
+      pushToast('Regla Allowlist auditable guardada.');
       await loadAlerts();
     } catch (e) {
-      setAlertsError(e instanceof Error ? e.message : 'No se pudo crear la regla Allowlist.');
+      const msg = e instanceof Error ? e.message : 'No se pudo crear la regla Allowlist.';
+      setAlertsError(msg);
+      pushToast(msg, 'err');
     }
   };
 
@@ -507,9 +565,12 @@ export function App() {
     setAlertsError('');
     try {
       await apiDelete(`/api/allowlist/${encodeURIComponent(id)}?confirmed=true`);
+      pushToast('Regla Allowlist revocada.');
       await loadAlerts();
     } catch (e) {
-      setAlertsError(e instanceof Error ? e.message : 'No se pudo revocar la regla Allowlist.');
+      const msg = e instanceof Error ? e.message : 'No se pudo revocar la regla Allowlist.';
+      setAlertsError(msg);
+      pushToast(msg, 'err');
     }
   };
 
@@ -695,31 +756,126 @@ export function App() {
     }
   };
 
+  const firewallAllEnabled =
+    status && status.firewall && status.firewall.length > 0
+      ? status.firewall.every((p) => String(p.enabled).toLowerCase() === 'true')
+      : null;
+
+  const commands: CommandItem[] = [
+    { id: 'nav-alerts', label: 'Ir a Alertas (Alert Inbox)', group: 'Navegación', action: () => setTab('alerts') },
+    { id: 'nav-posture', label: 'Ir a Postura PC & Baseline', group: 'Navegación', action: () => setTab('posture') },
+    { id: 'nav-mail', label: 'Ir a Forense Correo (.EML)', group: 'Navegación', action: () => setTab('mail') },
+    { id: 'nav-radar', label: 'Ir a Radar CVE (KEV · MSRC · PONAL)', group: 'Navegación', action: () => setTab('radar') },
+    { id: 'nav-detection', label: 'Ir a YARA / Sigma / Descargas', group: 'Navegación', action: () => setTab('detection') },
+    {
+      id: 'act-sweep',
+      label: 'Ejecutar Barrido Watchdog Ahora',
+      group: 'Acción',
+      action: () => {
+        setTab('alerts');
+        void handleSweepNow();
+      },
+    },
+    {
+      id: 'act-dl',
+      label: 'Escanear Carpeta Descargas (YARA-X)',
+      group: 'Acción',
+      action: () => {
+        setTab('detection');
+        void handleScanDownloads();
+      },
+    },
+    {
+      id: 'act-bench',
+      label: 'Ejecutar Benchmark Purple Team (42/42)',
+      group: 'Acción',
+      action: () => {
+        setTab('detection');
+        void handleRunBenchmark();
+      },
+    },
+    {
+      id: 'act-radar',
+      label: 'Refrescar Radar de Amenazas',
+      group: 'Acción',
+      action: () => {
+        setTab('radar');
+        void loadRadar();
+      },
+    },
+  ];
+
   return (
     <div className="soc-shell">
       <header className="soc-header">
-        <div>
-          <span className="soc-badge">ZERO-TRUST LOCAL · v2.3</span>
-          <h1>Cortana Defender · SOC</h1>
+        <div className="brand-group">
+          <div className="brand-mark">
+            <IconShield size={22} />
+          </div>
+          <div>
+            <div className="brand-title-row">
+              <h1>Cortana Defender</h1>
+              <span className="soc-badge">ZERO-TRUST LOCAL · v2.4</span>
+            </div>
+            <div className="live-indicator">
+              <span
+                className={`pulse-dot${
+                  watchdog && watchdog.openHighAlerts > 0
+                    ? ' danger'
+                    : watchdog?.paused
+                      ? ' paused'
+                      : ''
+                }`}
+              />
+              <span>
+                {watchdog?.paused ? 'Watchdog pausado' : 'Watchdog vigilando'} · 127.0.0.1:4317
+                {watchdog?.lastRunAt ? ` · ${watchdog.lastRunAt.slice(11, 19)} UTC` : ''}
+              </span>
+            </div>
+          </div>
         </div>
-        <nav className="soc-nav" aria-label="Secciones SOC">
-          <button className={tab === 'alerts' ? 'active' : ''} onClick={() => setTab('alerts')}>
-            Alertas {watchdog && watchdog.openAlerts > 0 ? `(${watchdog.openAlerts})` : ''}
+        <div className="header-controls">
+          <nav className="soc-nav" aria-label="Secciones SOC">
+            <button className={tab === 'alerts' ? 'active' : ''} onClick={() => setTab('alerts')}>
+              <IconBell size={15} /> Alertas
+              {watchdog && watchdog.openAlerts > 0 && <span className="nav-count">{watchdog.openAlerts}</span>}
+            </button>
+            <button className={tab === 'posture' ? 'active' : ''} onClick={() => setTab('posture')}>
+              <IconLaptop size={15} /> Postura PC
+            </button>
+            <button className={tab === 'mail' ? 'active' : ''} onClick={() => setTab('mail')}>
+              <IconMail size={15} /> Forense Correo
+            </button>
+            <button className={tab === 'radar' ? 'active' : ''} onClick={() => setTab('radar')}>
+              <IconRadar size={15} /> Radar CVE
+            </button>
+            <button className={tab === 'detection' ? 'active' : ''} onClick={() => setTab('detection')}>
+              <IconTerminal size={15} /> YARA / Sigma
+            </button>
+          </nav>
+          <button
+            type="button"
+            className="cmd-trigger"
+            onClick={() => setCmdOpen(true)}
+            title="Abrir paleta de comandos (Ctrl+K)"
+          >
+            <IconSearch size={14} /> Buscar <span className="kbd">Ctrl+K</span>
           </button>
-          <button className={tab === 'posture' ? 'active' : ''} onClick={() => setTab('posture')}>
-            Postura PC
-          </button>
-          <button className={tab === 'mail' ? 'active' : ''} onClick={() => setTab('mail')}>
-            Forense Correo
-          </button>
-          <button className={tab === 'radar' ? 'active' : ''} onClick={() => setTab('radar')}>
-            Radar CVE
-          </button>
-          <button className={tab === 'detection' ? 'active' : ''} onClick={() => setTab('detection')}>
-            YARA / Sigma
-          </button>
-        </nav>
+        </div>
       </header>
+
+      <KpiStrip
+        defenderOk={status?.defender?.realtime ?? null}
+        firewallOk={firewallAllEnabled}
+        openAlerts={watchdog?.openAlerts ?? 0}
+        openHighAlerts={watchdog?.openHighAlerts ?? 0}
+        watchdogPaused={Boolean(watchdog?.paused)}
+        watchdogLastRun={watchdog?.lastRunAt ?? null}
+        baselineActive={Boolean(drift?.baselineId)}
+        driftIntegrity={drift?.integrity ?? null}
+        driftCount={drift?.findings?.length ?? 0}
+        onNavigate={(nextTab) => setTab(nextTab)}
+      />
 
       <main className="soc-main">
         {tab === 'alerts' && (
@@ -769,43 +925,6 @@ export function App() {
               ))}
             </div>
             {alertsError && <p className="alert-err">{alertsError}</p>}
-            {aiExplain && (
-              <div className="pre-box">
-                <strong>Capa 3 · IA Local ({aiExplain.status})</strong>
-                <div>{aiExplain.plainSummary}</div>
-                {aiExplain.recommendedSteps && aiExplain.recommendedSteps.length > 0 && (
-                  <ul>
-                    {aiExplain.recommendedSteps.map((s, i) => <li key={i}>{s}</li>)}
-                  </ul>
-                )}
-                <div className="muted">{aiExplain.disclaimer}</div>
-              </div>
-            )}
-            {activePlaybook && (
-              <div className="pre-box" style={{ marginTop: 10 }}>
-                <div className="card-head">
-                  <strong>{activePlaybook.playbook.title}</strong>
-                  <button className="btn-secondary" onClick={() => setActivePlaybook(null)}>
-                    Cerrar Playbook
-                  </button>
-                </div>
-                <p>{activePlaybook.playbook.severityGuidance}</p>
-                <p className="muted">{activePlaybook.playbook.whyItMatters}</p>
-                <strong>Verificación (solo lectura):</strong>
-                <ul>
-                  {activePlaybook.playbook.verificationSteps.map((s, i) => (
-                    <li key={i} className="mono">{s}</li>
-                  ))}
-                </ul>
-                <strong>Contención segura:</strong>
-                <ul>
-                  {activePlaybook.playbook.containmentSteps.map((s, i) => (
-                    <li key={i}>{s}</li>
-                  ))}
-                </ul>
-                <p className="muted">Criterio de cierre: {activePlaybook.playbook.closureCriteria}</p>
-              </div>
-            )}
             {allowDraft && (
               <div className="pre-box" style={{ marginTop: 10 }}>
                 <strong>Nueva Regla Allowlist Auditable (sin regex · con registro en audit_log)</strong>
@@ -853,66 +972,78 @@ export function App() {
             )}
             <div className="scroll-list" style={{ marginTop: 12 }}>
               {alerts.length === 0 ? (
-                <p className="muted">Sin alertas en esta vista. Usa «Barrido Ahora» para evaluar tu PC.</p>
+                <div className={`empty-state${watchdog?.lastResult === 'degraded' ? ' warn' : ''}`}>
+                  <div className="empty-icon">
+                    <IconShield size={22} />
+                  </div>
+                  <strong>
+                    {watchdog?.lastResult === 'degraded'
+                      ? 'Barrido parcial o degradado'
+                      : 'Sin alertas en esta vista'}
+                  </strong>
+                  <p className="muted">
+                    {watchdog?.lastResult === 'degraded'
+                      ? `Revisa el estado del Watchdog (${watchdog.lastError ?? 'error parcial'}).`
+                      : 'Todo en orden. Usa «Barrido Ahora» o Ctrl+K para evaluar tu PC en cualquier momento.'}
+                  </p>
+                </div>
               ) : (
                 alerts.map((al) => (
-                  <div key={al.id} className="list-row">
-                    <span className={`risk-pill ${al.severity === 'critical' ? 'risk-crítico' : al.severity === 'high' ? 'risk-alto' : 'risk-medio'}`}>
+                  <div
+                    key={al.id}
+                    className={`list-row interactive sev-${al.severity}`}
+                    onClick={() => void handleOpenPlaybook(al.id, al)}
+                  >
+                    <span
+                      className={`risk-pill ${
+                        al.severity === 'critical'
+                          ? 'risk-crítico'
+                          : al.severity === 'high'
+                            ? 'risk-alto'
+                            : 'risk-medio'
+                      }`}
+                    >
                       {al.severity.toUpperCase()}
                     </span>
                     <div style={{ flex: 1 }}>
-                      <strong>{al.title}</strong> <span className="pill">{al.source}</span>{' '}
-                      <span className="pill">×{al.occurrences}</span>
+                      <div className="alert-meta-row">
+                        <strong>{al.title}</strong>
+                        <span className="pill">{al.source}</span>
+                        <span className="pill">×{al.occurrences}</span>
+                      </div>
                       <div className="mono">{al.summary}</div>
-                      <div className="muted">Última vez: {al.lastSeenAt} · Estado: {al.status}</div>
-                      <div className="soc-nav" style={{ marginTop: 6 }}>
+                      <div className="muted" style={{ marginTop: 4 }}>
+                        Última vez: {al.lastSeenAt} · Estado: {al.status}
+                      </div>
+                      <div
+                        className="soc-nav"
+                        style={{ marginTop: 8 }}
+                        onClick={(e) => e.stopPropagation()}
+                      >
+                        <button className="btn-primary" onClick={() => void handleOpenPlaybook(al.id, al)}>
+                          <IconBook size={14} /> Inspeccionar / Playbook
+                        </button>
                         {al.status === 'open' && (
-                          <>
-                            <button className="btn-secondary" onClick={() => void handleAlertAction(al.id, 'ack')}>
-                              Reconocer (Ack)
-                            </button>
-                            <button className="btn-secondary" onClick={() => void handleAlertAction(al.id, 'mute')}>
-                              Silenciar
-                            </button>
-                          </>
-                        )}
-                        <button className="btn-secondary" onClick={() => void handleOpenPlaybook(al.id)}>
-                          Playbook
-                        </button>
-                        <button className="btn-secondary" onClick={() => void handleExportAlert(al.id, 'md')}>
-                          Exportar .md
-                        </button>
-                        <button className="btn-secondary" onClick={() => void handleExportAlert(al.id, 'json')}>
-                          Exportar .json
-                        </button>
-                        {al.source !== 'defender_health' && (
-                          <button
-                            className="btn-secondary"
-                            onClick={() =>
-                              setAllowDraft({
-                                source: al.source as 'sigma_events' | 'drift' | 'defender_health' | 'downloads_yara',
-                                matchField: 'summary_contains',
-                                pattern: al.summary.slice(0, 60).trim(),
-                                reason: '',
-                                expiresDays: 90,
-                              })
-                            }
-                          >
-                            Crear Allowlist
+                          <button className="btn-secondary" onClick={() => void handleAlertAction(al.id, 'ack')}>
+                            <IconCheck size={14} /> Ack
                           </button>
                         )}
+                        <button className="btn-secondary" onClick={() => void handleExportAlert(al.id, 'md')}>
+                          <IconDownload size={14} /> .md
+                        </button>
                         <button
                           className="btn-secondary"
                           disabled={aiLoading}
-                          onClick={() =>
+                          onClick={() => {
+                            void handleOpenPlaybook(al.id, al);
                             void handleExplainEvidence({
                               source: al.source === 'drift' ? 'drift' : 'sigma_events',
                               verdict: al.severity,
                               findings: [{ id: al.source, label: al.title, severity: al.severity }],
-                            })
-                          }
+                            });
+                          }}
                         >
-                          Explicar IA Local
+                          <IconSparkles size={14} /> IA Local
                         </button>
                       </div>
                     </div>
@@ -1117,10 +1248,11 @@ export function App() {
               <p className="muted">
                 Parseo MIME en memoria (máx. 256 KiB). Threat Intel: <strong>{intelMode}</strong>.
               </p>
-              <input
-                type="file"
+              <DropZone
+                title="Arrastra un archivo .eml aquí o haz clic para seleccionarlo"
+                hint="Análisis MIME + YARA-X 100% air-gapped en memoria (máx. 256 KiB)"
                 accept=".eml,message/rfc822"
-                onChange={(e) => void handleEmlFile(e.target.files?.[0] ?? null)}
+                onFile={(f) => void handleEmlFile(f)}
               />
               {mailError && <p className="alert-err">{mailError}</p>}
               {emlResult && (
@@ -1291,7 +1423,12 @@ export function App() {
             <article className="card">
               <h2>Escáner Estático YARA-X (En Memoria)</h2>
               <p className="muted">Analiza archivos locales de hasta 2 MiB sin escribirlos a disco ni ejecutarlos.</p>
-              <input type="file" onChange={(e) => void handleYaraFile(e.target.files?.[0] ?? null)} disabled={yaraRunning} />
+              <DropZone
+                title="Arrastra un archivo aquí o haz clic para escanear con YARA-X"
+                hint="Solo lectura en memoria (máx. 2 MiB · 10 reglas defensivas locales)"
+                disabled={yaraRunning}
+                onFile={(f) => void handleYaraFile(f)}
+              />
               {yaraRunning && <p className="muted">Escaneando con YARA-X…</p>}
               {detectionError && <p className="alert-err">{detectionError}</p>}
               {yaraResult && (
@@ -1478,6 +1615,46 @@ export function App() {
           </section>
         )}
       </main>
+
+      <AlertDrawer
+        alert={selectedAlert}
+        playbook={activePlaybook && selectedAlert && activePlaybook.alertId === selectedAlert.id ? activePlaybook.playbook : null}
+        aiExplain={aiExplain}
+        aiLoading={aiLoading}
+        onClose={() => setSelectedAlert(null)}
+        onAck={(id) => void handleAlertAction(id, 'ack')}
+        onMute={(id) => void handleAlertAction(id, 'mute')}
+        onExport={(id, fmt) => void handleExportAlert(id, fmt)}
+        onRequestAllowlist={(al) => {
+          setSelectedAlert(null);
+          setAllowDraft({
+            source: al.source as 'sigma_events' | 'drift' | 'defender_health' | 'downloads_yara',
+            matchField: 'summary_contains',
+            pattern: al.summary.slice(0, 60).trim(),
+            reason: '',
+            expiresDays: 90,
+          });
+        }}
+        onExplainAi={(al) =>
+          void handleExplainEvidence({
+            source: al.source === 'drift' ? 'drift' : 'sigma_events',
+            verdict: al.severity,
+            findings: [{ id: al.source, label: al.title, severity: al.severity }],
+          })
+        }
+      />
+
+      <CommandPalette open={cmdOpen} commands={commands} onClose={() => setCmdOpen(false)} />
+
+      {toasts.length > 0 && (
+        <div className="toast-stack" role="status" aria-live="polite">
+          {toasts.map((t) => (
+            <div key={t.id} className={`toast ${t.tone}`}>
+              {t.text}
+            </div>
+          ))}
+        </div>
+      )}
     </div>
   );
 }

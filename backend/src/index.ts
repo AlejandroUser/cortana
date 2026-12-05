@@ -13,7 +13,7 @@ const server = serve({
 });
 
 watchdog.start();
-console.log(`Cortana Defender v2.3.0 escuchando en http://127.0.0.1:${port} (Watchdog activo)`);
+console.log(`Cortana Defender v2.4.0 escuchando en http://127.0.0.1:${port} (Watchdog activo)`);
 
 const shutdown = () => {
   watchdog.stop();
