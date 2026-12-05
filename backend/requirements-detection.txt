@@ -1,0 +1,3 @@
+# Pinned Python detection engines for Cortana Defender (Zero-Trust air-gapped evaluation)
+pySigma==2.2.0
+yara-x==1.25.0

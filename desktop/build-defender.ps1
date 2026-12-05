@@ -16,6 +16,12 @@ if (-not (Test-Path $core)) {
 
 $forms = Join-Path $sdk 'lib\net462\Microsoft.Web.WebView2.WinForms.dll'
 $loader = Join-Path $sdk 'runtimes\win-x64\native\WebView2Loader.dll'
+foreach ($dll in @($core, $forms, $loader)) {
+    $sig = Get-AuthenticodeSignature -LiteralPath $dll
+    if ($sig.Status -ne 'Valid' -or $sig.SignerCertificate.Subject -notlike '*Microsoft*') {
+        throw "Firma Authenticode inválida o no-Microsoft en $dll ($($sig.Status))"
+    }
+}
 Copy-Item -LiteralPath $core, $forms, $loader -Destination $output -Force
 
 $compiler = Join-Path $env:WINDIR 'Microsoft.NET\Framework64\v4.0.30319\csc.exe'

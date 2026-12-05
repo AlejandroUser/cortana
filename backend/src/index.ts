@@ -4,7 +4,7 @@ import { createDefenderApp } from './server.js';
 
 const port = Number(process.env.CORTANA_PORT || 4317);
 const projectRoot = path.resolve(process.cwd(), '..');
-const { app, watchdog, close } = createDefenderApp({ projectRoot });
+const { app, watchdog, close } = createDefenderApp({ projectRoot, expectedPort: port });
 
 const server = serve({
   fetch: app.fetch,

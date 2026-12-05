@@ -29,6 +29,7 @@ export interface CreateDefenderAppOptions {
   tiConfigOverride?: ThreatIntelConfig;
   aiConfigOverride?: LocalAiConfig;
   watchdogIntervalMs?: number;
+  expectedPort?: number;
 }
 
 export function createDefenderApp(options: CreateDefenderAppOptions) {
@@ -63,14 +64,14 @@ export function createDefenderApp(options: CreateDefenderAppOptions) {
   const frontendDist = path.join(projectRoot, 'frontend', 'dist');
 
   const app = new Hono();
-  app.use('*', zeroTrustHeaders());
+  app.use('*', zeroTrustHeaders(options.expectedPort));
 
   // Public local health endpoint (counts only, zero sensitive details)
   app.get('/api/health', (c) => {
     const counts = db.getAlertCounts();
     return c.json({
       application: 'cortana-defender',
-      version: '2.0.0',
+      version: '2.0.1',
       mode: 'local-zero-trust',
       windowsTelemetryAvailable: isWindows,
       sigmaEngineAvailable: fs.existsSync(path.join(projectRoot, 'backend', 'src', 'detection', 'python', 'campana_blue.py')),
@@ -345,10 +346,21 @@ export function createDefenderApp(options: CreateDefenderAppOptions) {
     }
   });
 
-  // 5. Opt-In Threat Intelligence (Zero-Leakage, SQLite 24h Cache)
+  // 5. Opt-In Threat Intelligence (Zero-Leakage, SQLite 24h Cache, Rate-Limited)
+  let tiWindowStart = Date.now();
+  let tiWindowCount = 0;
   api.get('/intel/status', (c) => c.json(threatIntel.status()));
 
   api.post('/intel/lookup', limitJsonPayload(4096), async (c) => {
+    const now = Date.now();
+    if (now - tiWindowStart > 60_000) {
+      tiWindowStart = now;
+      tiWindowCount = 0;
+    }
+    if (tiWindowCount >= 15) {
+      return c.json({ error: 'Límite de consultas Threat Intel alcanzado (15/min).' }, 429);
+    }
+    tiWindowCount++;
     try {
       const body = c.get('jsonBody') as { ioc?: string; type?: 'sha256' | 'domain' | 'ip'; confirmed?: boolean };
       const result = await threatIntel.lookup(body);
@@ -367,10 +379,15 @@ export function createDefenderApp(options: CreateDefenderAppOptions) {
     }
   });
 
-  // 6. Layer 3 Opt-In Local AI Explainer (127.0.0.1 only, advisoryOnly: true)
+  // 6. Layer 3 Opt-In Local AI Explainer (127.0.0.1 only, advisoryOnly: true, single-flight)
+  let aiRunning = false;
   api.get('/ai/status', (c) => c.json(aiExplainer.status()));
 
   api.post('/ai/explain', limitJsonPayload(12 * 1024), async (c) => {
+    if (aiRunning) {
+      return c.json({ error: 'Ya hay una explicación de IA local en curso.' }, 409);
+    }
+    aiRunning = true;
     try {
       const body = c.get('jsonBody') as Partial<VerifiedEvidenceBundle>;
       if (!body.source || !['eml', 'yara', 'sigma_events', 'drift'].includes(body.source) || !Array.isArray(body.findings)) {
@@ -388,6 +405,8 @@ export function createDefenderApp(options: CreateDefenderAppOptions) {
     } catch (err) {
       const status = (err as { status?: number })?.status ?? 400;
       return c.json({ error: err instanceof Error ? err.message : 'Error en explicador IA local.' }, status as 400 | 500);
+    } finally {
+      aiRunning = false;
     }
   });
 
@@ -435,38 +454,48 @@ export function createDefenderApp(options: CreateDefenderAppOptions) {
 
   app.route('/api', api);
 
-  // Serve built React SOC frontend with per-process token injected into meta tag and full Zero-Trust headers
-  const resolvedDist = path.resolve(frontendDist);
+  // Serve built React SOC frontend with per-process token injected into meta tag and full Zero-Trust + symlink containment
+  const resolvedDist = fs.existsSync(frontendDist) ? fs.realpathSync(frontendDist) : path.resolve(frontendDist);
+  const normCase = (p: string) => (process.platform === 'win32' ? p.toLowerCase() : p);
   app.get('*', (c) => {
     const reqPath = c.req.path === '/' ? 'index.html' : c.req.path.replace(/^[/\\]+/, '');
     const safeRel = path.normalize(reqPath).replace(/^(\.\.(\/|\\|$))+/, '').replace(/^[/\\]+/, '');
     const fullPath = path.resolve(resolvedDist, safeRel);
-    if (fullPath !== resolvedDist && !fullPath.startsWith(resolvedDist + path.sep)) {
+    if (normCase(fullPath) !== normCase(resolvedDist) && !normCase(fullPath).startsWith(normCase(resolvedDist + path.sep))) {
       return c.json({ error: 'Ruta no permitida.' }, 403);
     }
 
-    if (fs.existsSync(fullPath) && fs.statSync(fullPath).isFile()) {
-      const ext = path.extname(fullPath).toLowerCase();
-      if (ext === '.html') {
-        const html = fs.readFileSync(fullPath, 'utf8').replace('__CORTANA_TOKEN__', token);
+    try {
+      if (fs.existsSync(fullPath)) {
+        const realFile = fs.realpathSync(fullPath);
+        if (!normCase(realFile).startsWith(normCase(resolvedDist + path.sep))) {
+          return c.json({ error: 'Ruta no permitida.' }, 403);
+        }
+        if (fs.statSync(realFile).isFile()) {
+          const ext = path.extname(realFile).toLowerCase();
+          if (ext === '.html') {
+            const html = fs.readFileSync(realFile, 'utf8').replace('__CORTANA_TOKEN__', token);
+            return c.html(html);
+          }
+          const mime: Record<string, string> = {
+            '.js': 'text/javascript; charset=utf-8',
+            '.css': 'text/css; charset=utf-8',
+            '.svg': 'image/svg+xml',
+            '.png': 'image/png',
+            '.json': 'application/json; charset=utf-8',
+            '.webmanifest': 'application/manifest+json; charset=utf-8',
+          };
+          c.header('Content-Type', mime[ext] ?? 'application/octet-stream');
+          return c.body(new Uint8Array(fs.readFileSync(realFile)), 200);
+        }
+      }
+      const indexPath = path.join(resolvedDist, 'index.html');
+      if (fs.existsSync(indexPath)) {
+        const html = fs.readFileSync(indexPath, 'utf8').replace('__CORTANA_TOKEN__', token);
         return c.html(html);
       }
-      const mime: Record<string, string> = {
-        '.js': 'text/javascript; charset=utf-8',
-        '.css': 'text/css; charset=utf-8',
-        '.svg': 'image/svg+xml',
-        '.png': 'image/png',
-        '.json': 'application/json; charset=utf-8',
-        '.webmanifest': 'application/manifest+json; charset=utf-8',
-      };
-      c.header('Content-Type', mime[ext] ?? 'application/octet-stream');
-      return c.body(new Uint8Array(fs.readFileSync(fullPath)), 200);
-    }
-
-    const indexPath = path.join(frontendDist, 'index.html');
-    if (fs.existsSync(indexPath)) {
-      const html = fs.readFileSync(indexPath, 'utf8').replace('__CORTANA_TOKEN__', token);
-      return c.html(html);
+    } catch {
+      return c.json({ error: 'Error leyendo recurso estático.' }, 404);
     }
     return c.json({ error: 'Frontend SOC no compilado. Ejecuta npm run build en frontend/.' }, 404);
   });

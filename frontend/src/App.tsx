@@ -977,7 +977,11 @@ export function App() {
                   <ul className="radar-list">
                     {src.items.map((item) => (
                       <li key={item.id}>
-                        <a href={item.url} target="_blank" rel="noreferrer">{item.title}</a>
+                        {/^https:\/\//i.test(item.url) ? (
+                          <a href={item.url} target="_blank" rel="noopener noreferrer">{item.title}</a>
+                        ) : (
+                          <span>{item.title}</span>
+                        )}
                         {item.matchedSoftware && (
                           <div className="match-badge">Coincide en tu PC: {item.matchedSoftware.join(', ')}</div>
                         )}

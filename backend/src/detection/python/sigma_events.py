@@ -50,7 +50,10 @@ def evaluate_events(events: list, rules_path: pathlib.Path = RULES_FILE) -> dict
         return {"status": "unknown", "reason": "rules_compile_error", "rulesSha256": rules_sha256, "results": []}
 
     results = []
-    for item in events[:300]:
+    for idx, item in enumerate(events):
+        if idx >= 300:
+            results.append({"recordId": item.get("recordId") if isinstance(item, dict) else None, "status": "unknown", "reason": "batch_limit_exceeded", "matches": []})
+            continue
         if not isinstance(item, dict) or not isinstance(item.get("eventId"), int) or not isinstance(item.get("recordId"), int):
             results.append({"recordId": None, "status": "unknown", "reason": "malformed_event", "matches": []})
             continue

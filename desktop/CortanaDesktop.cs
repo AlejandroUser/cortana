@@ -46,6 +46,7 @@ internal static class CortanaDefenderDesktop
         try
         {
             var req = (HttpWebRequest)WebRequest.Create(HealthUrl);
+            req.Proxy = null;
             req.Timeout = 1500;
             req.ReadWriteTimeout = 1500;
             using (var resp = (HttpWebResponse)req.GetResponse())
@@ -74,7 +75,12 @@ internal static class CortanaDefenderDesktop
             var backendDir = Path.Combine(projectRoot, "backend");
             if (!Directory.Exists(backendDir)) return;
 
-            var psi = new ProcessStartInfo("cmd.exe", "/c npm start")
+            var nodeExe = ResolveNodeExe();
+            var tsxCli = Path.Combine(backendDir, "node_modules", "tsx", "dist", "cli.mjs");
+            var entryTs = Path.Combine(backendDir, "src", "index.ts");
+            if (nodeExe == null || !File.Exists(tsxCli) || !File.Exists(entryTs)) return;
+
+            var psi = new ProcessStartInfo(nodeExe, "\"" + tsxCli + "\" \"" + entryTs + "\"")
             {
                 WorkingDirectory = backendDir,
                 CreateNoWindow = true,
@@ -91,13 +97,32 @@ internal static class CortanaDefenderDesktop
         catch { /* Usuario puede iniciar manualmente si falta Node */ }
     }
 
+    private static string ResolveNodeExe()
+    {
+        var programFiles = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles), "nodejs", "node.exe");
+        if (File.Exists(programFiles)) return programFiles;
+        var pathEnv = Environment.GetEnvironmentVariable("PATH") ?? "";
+        foreach (var dir in pathEnv.Split(';'))
+        {
+            if (string.IsNullOrWhiteSpace(dir)) continue;
+            try
+            {
+                var candidate = Path.Combine(dir.Trim(), "node.exe");
+                if (File.Exists(candidate)) return candidate;
+            }
+            catch { }
+        }
+        return null;
+    }
+
     private static void StopOwnedBackend()
     {
         try
         {
             if (_ownedBackend != null && !_ownedBackend.HasExited)
             {
-                var killer = Process.Start(new ProcessStartInfo("taskkill", "/PID " + _ownedBackend.Id + " /T /F")
+                var taskkill = Path.Combine(Environment.SystemDirectory, "taskkill.exe");
+                var killer = Process.Start(new ProcessStartInfo(taskkill, "/PID " + _ownedBackend.Id + " /T /F")
                 {
                     CreateNoWindow = true,
                     UseShellExecute = false
@@ -187,6 +212,11 @@ internal static class CortanaDefenderDesktop
                     var core = view.CoreWebView2;
                     core.Settings.AreHostObjectsAllowed = false;
                     core.Settings.IsWebMessageEnabled = false;
+                    core.Settings.AreDevToolsEnabled = false;
+                    core.Settings.AreDefaultContextMenusEnabled = false;
+                    core.Settings.AreBrowserAcceleratorKeysEnabled = false;
+                    core.Settings.IsGeneralAutofillEnabled = false;
+                    core.Settings.IsPasswordAutosaveEnabled = false;
                     core.NavigationStarting += delegate(object sender, CoreWebView2NavigationStartingEventArgs e) {
                         Uri url;
                         if (Uri.TryCreate(e.Uri, UriKind.Absolute, out url) && url.GetLeftPart(UriPartial.Authority) == Home.GetLeftPart(UriPartial.Authority)) return;

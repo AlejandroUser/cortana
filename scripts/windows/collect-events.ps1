@@ -26,7 +26,8 @@ foreach ($spec in $channelsSpec) {
         foreach ($ev in $evts) {
             if ($ev.RecordId -gt $entry.maxRecordId) { $entry.maxRecordId = [long]$ev.RecordId }
             $msg = if ($ev.Message) { ([string]$ev.Message).Replace("`r", ' ').Replace("`n", ' ') } else { '' }
-            if ($msg.Length -gt 1200) { $msg = $msg.Substring(0, 1200) }
+            $maxMsgLen = if ($ev.Id -eq 4104) { 16384 } else { 2048 }
+            if ($msg.Length -gt $maxMsgLen) { $msg = $msg.Substring(0, $maxMsgLen) }
             $mapped += @{
                 channel = $chName
                 eventId = [int]$ev.Id

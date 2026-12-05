@@ -12,6 +12,31 @@ export interface ThreatIntelConfig {
   abuseipdbApiKey?: string;
 }
 
+function parseIpv6ToBigInt(ip: string): bigint | null {
+  let addr = ip.toLowerCase();
+  const lastColon = addr.lastIndexOf(':');
+  if (lastColon !== -1 && addr.slice(lastColon + 1).includes('.')) {
+    const v4 = addr.slice(lastColon + 1).split('.').map(Number);
+    if (v4.length !== 4 || v4.some((n) => !Number.isInteger(n) || n < 0 || n > 255)) return null;
+    const hi = ((v4[0]! << 8) | v4[1]!).toString(16);
+    const lo = ((v4[2]! << 8) | v4[3]!).toString(16);
+    addr = `${addr.slice(0, lastColon + 1)}${hi}:${lo}`;
+  }
+  const halves = addr.split('::');
+  if (halves.length > 2) return null;
+  const left = halves[0] ? halves[0].split(':') : [];
+  const right = halves.length === 2 && halves[1] ? halves[1].split(':') : [];
+  const missing = 8 - (left.length + right.length);
+  if (halves.length === 1 ? missing !== 0 : missing < 1) return null;
+  const groups = [...left, ...Array<string>(missing).fill('0'), ...right];
+  let result = 0n;
+  for (const g of groups) {
+    if (!/^[0-9a-f]{1,4}$/.test(g)) return null;
+    result = (result << 16n) | BigInt(parseInt(g, 16));
+  }
+  return result;
+}
+
 export function isPrivateOrReservedIp(ip: string): boolean {
   const version = net.isIP(ip);
   if (version === 4) {
@@ -26,20 +51,25 @@ export function isPrivateOrReservedIp(ip: string): boolean {
     return false;
   }
   if (version === 6) {
-    const lower = ip.toLowerCase();
-    return (
-      lower === '::1' ||
-      lower === '::' ||
-      lower.startsWith('fc') ||
-      lower.startsWith('fd') ||
-      lower.startsWith('fe80:') ||
-      lower.startsWith('::ffff:127.') ||
-      lower.startsWith('::ffff:10.') ||
-      lower.startsWith('::ffff:192.168.')
-    );
+    const val = parseIpv6ToBigInt(ip);
+    if (val === null) return true;
+    if (val === 0n || val === 1n) return true; // :: and ::1
+    // IPv4-mapped ::ffff:0:0/96 -> delegate to IPv4 check
+    if (val >> 32n === 0xffffn) {
+      const v4 = `${Number((val >> 24n) & 0xffn)}.${Number((val >> 16n) & 0xffn)}.${Number((val >> 8n) & 0xffn)}.${Number(val & 0xffn)}`;
+      return isPrivateOrReservedIp(v4);
+    }
+    const top16 = Number((val >> 112n) & 0xffffn);
+    if ((top16 & 0xfe00) === 0xfc00) return true; // fc00::/7 ULA
+    if ((top16 & 0xffc0) === 0xfe80) return true; // fe80::/10 link-local
+    if ((top16 & 0xff00) === 0xff00) return true; // ff00::/8 multicast
+    if (val >> 96n === 0x20010db8n) return true; // 2001:db8::/32 documentation
+    return false;
   }
   return true;
 }
+
+const BLOCKED_INTERNAL_SUFFIXES = ['.local', '.invalid', '.internal', '.localhost', '.home.arpa', '.lan', '.corp', '.localdomain', '.ts.net'];
 
 function loadConfig(projectRoot: string, override?: ThreatIntelConfig): ThreatIntelConfig {
   if (override) return override;
@@ -97,7 +127,7 @@ export function createThreatIntelService(options: {
       throw Object.assign(new Error('El indicador debe ser un hash SHA-256 de 64 caracteres hexadecimales.'), { status: 400 });
     }
     if (type === 'domain') {
-      if (!DOMAIN_RE.test(rawIoc) || rawIoc.endsWith('.local') || rawIoc.endsWith('.invalid') || rawIoc.endsWith('.internal')) {
+      if (!DOMAIN_RE.test(rawIoc) || BLOCKED_INTERNAL_SUFFIXES.some((sfx) => rawIoc.endsWith(sfx))) {
         throw Object.assign(new Error('Dominio inválido o reservado/interno.'), { status: 400 });
       }
     }

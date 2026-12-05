@@ -1,11 +1,17 @@
 ﻿param([switch]$QuickScan, [string]$ThreatLog)
 $ErrorActionPreference = 'Stop'
+function Parse-SafeXml([string]$rawXml) {
+    $doc = New-Object System.Xml.XmlDocument
+    $doc.XmlResolver = $null
+    $doc.LoadXml($rawXml)
+    return $doc
+}
 function Read-ThreatEvents($Filter) {
     try {
         Get-WinEvent -FilterHashtable $Filter -MaxEvents 40 -ErrorAction Stop | ForEach-Object {
             if ($_.ProviderName -ne 'Microsoft-Windows-Windows Defender') { return }
             $fields = @{}
-            foreach ($item in ([xml]$_.ToXml()).Event.EventData.Data) { $fields[$item.Name] = [string]$item.'#text' }
+            foreach ($item in (Parse-SafeXml $_.ToXml()).Event.EventData.Data) { $fields[$item.Name] = [string]$item.'#text' }
             $action = 0
             $hasAction = [int]::TryParse($fields['Action ID'], [ref]$action)
             @{
@@ -53,7 +59,7 @@ try {
 try {
     $filter = @{LogName='Microsoft-Windows-Windows Defender/Operational'; Id=1000,1001,1002; StartTime=(Get-Date).AddDays(-7)}
     $result.scanEvents = @(Get-WinEvent -FilterHashtable $filter -MaxEvents 40 -ErrorAction Stop | ForEach-Object {
-        $xml = [xml]$_.ToXml()
+        $xml = Parse-SafeXml $_.ToXml()
         $scanId = @($xml.Event.EventData.Data | Where-Object { $_.Name -eq 'Scan ID' } | Select-Object -First 1).'#text'
         @{
             event = $_.Id

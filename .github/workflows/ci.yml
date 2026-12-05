@@ -1,10 +1,13 @@
-name: Cortana Defender CI
+name: Cortana Defender CI & Security Audit
 
 on:
   push:
     branches: [main, v1-defender]
   pull_request:
     branches: [main, v1-defender]
+
+permissions:
+  contents: read
 
 jobs:
   backend:
@@ -19,6 +22,9 @@ jobs:
       - name: Install backend dependencies
         working-directory: backend
         run: npm ci
+      - name: Audit backend production dependencies
+        working-directory: backend
+        run: npm audit --omit=dev --audit-level=high
       - name: Typecheck backend
         working-directory: backend
         run: npm run typecheck
@@ -32,7 +38,7 @@ jobs:
       - name: Run Purple Team Benchmark Gate (28/28)
         working-directory: backend
         run: |
-          pip install --quiet pySigma yara-x
+          pip install --quiet -r requirements-detection.txt
           npx tsx src/detection/benchmark-runner.ts --no-persist
 
   frontend:
@@ -58,8 +64,32 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
-      - name: Install pySigma & yara-x test dependencies
-        run: pip install pySigma yara-x
+      - name: Install pinned pySigma & yara-x test dependencies
+        run: pip install --quiet -r backend/requirements-detection.txt
       - name: Run Python Sigma & YARA-X detection tests
         working-directory: backend/src/detection/python
         run: python -m unittest discover -p "*_test.py" -v
+
+  security-audit:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      security-events: write
+    steps:
+      - uses: actions/checkout@v4
+      - name: Run OSV-Scanner (SCA Lockfiles)
+        uses: google/osv-scanner-action/osv-scanner-action@v2
+        with:
+          scan-args: |-
+            --lockfile=backend/package-lock.json
+            --lockfile=frontend/package-lock.json
+      - name: Run Semgrep SAST
+        uses: semgrep/semgrep-action@v1
+        with:
+          config: p/typescript p/python p/owasp-top-ten
+      - name: Initialize CodeQL
+        uses: github/codeql-action/init@v3
+        with:
+          languages: javascript-typescript, python
+      - name: Perform CodeQL Analysis
+        uses: github/codeql-action/analyze@v3

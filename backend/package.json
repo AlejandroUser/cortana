@@ -1,6 +1,6 @@
 {
   "name": "cortana-defender-backend",
-  "version": "2.0.0",
+  "version": "2.0.1",
   "private": true,
   "type": "module",
   "description": "Cortana Defender v1.0 — Backend Zero-Trust local-first de ciberseguridad defensiva",
@@ -16,8 +16,8 @@
     "test": "node --import tsx --test tests/*.test.ts"
   },
   "dependencies": {
-    "@hono/node-server": "^1.14.1",
-    "hono": "^4.7.10",
+    "@hono/node-server": "^2.1.11",
+    "hono": "^4.13.23",
     "htmlparser2": "^10.0.0",
     "mailparser": "^3.7.2"
   },

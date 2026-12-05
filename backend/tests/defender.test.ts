@@ -691,7 +691,7 @@ test('Watchdog & Alert Inbox v2.0: deduplica alertas por fingerprint, soporta ac
     assert.equal(listData.items[0]?.occurrences, 2);
 
     const health1 = (await (await makeReq(app, '/api/health')).json()) as { version: string; openHighAlerts: number };
-    assert.equal(health1.version, '2.0.0');
+    assert.equal(health1.version, '2.0.1');
     assert.equal(health1.openHighAlerts, 1);
 
     // Ack reduce openHighAlerts a 0
@@ -703,6 +703,44 @@ test('Watchdog & Alert Inbox v2.0: deduplica alertas por fingerprint, soporta ac
     assert.equal(ackRes.status, 200);
     const health2 = (await (await makeReq(app, '/api/health')).json()) as { openHighAlerts: number };
     assert.equal(health2.openHighAlerts, 0);
+  } finally {
+    close();
+  }
+});
+
+test('Hardening v2.0.1: bloquea IPv6 no-canónico/hex, .ts.net, puerto Host ajeno e inmutabilidad audit_log', async () => {
+  const { app, token, db, close } = createDefenderApp({
+    projectRoot,
+    dbPath: ':memory:',
+    expectedPort: 4317,
+    tiConfigOverride: { virustotalApiKey: 'k', abuseipdbApiKey: 'k' },
+  });
+  try {
+    // Host con puerto distinto al enlazado -> 403
+    const wrongPort = await makeReq(app, '/api/health', { headers: { host: '127.0.0.1:9999' } });
+    assert.equal(wrongPort.status, 403);
+
+    // IPv6 no-canónico ::1 y hex IPv4-mapped ::ffff:7f00:1 -> 400
+    for (const ip of ['0:0:0:0:0:0:0:1', '::ffff:7f00:1', 'fe80::1']) {
+      const r = await makeReq(app, '/api/intel/lookup', {
+        method: 'POST',
+        headers: { 'x-cortana-token': token, 'content-type': 'application/json' },
+        body: JSON.stringify({ ioc: ip, type: 'ip', confirmed: true }),
+      });
+      assert.equal(r.status, 400, `IP interna no bloqueada: ${ip}`);
+    }
+
+    // Dominio Tailscale .ts.net -> 400
+    const tsDomain = await makeReq(app, '/api/intel/lookup', {
+      method: 'POST',
+      headers: { 'x-cortana-token': token, 'content-type': 'application/json' },
+      body: JSON.stringify({ ioc: 'my-pc.tail1234.ts.net', type: 'domain', confirmed: true }),
+    });
+    assert.equal(tsDomain.status, 400);
+
+    // Trigger SQLite append-only en audit_log impide DELETE/UPDATE
+    db.recordAudit('local', 'test.immutable', 'ok', 'row1');
+    assert.throws(() => db.db.exec('DELETE FROM audit_log'), /append-only/);
   } finally {
     close();
   }

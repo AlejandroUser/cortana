@@ -5,7 +5,7 @@ const LOCAL_HOST_RE = /^(127\.0\.0\.1|localhost):\d+$/;
 const CSP_POLICY =
   "default-src 'self'; script-src 'self'; style-src 'self'; connect-src 'self'; img-src 'self' data:; frame-ancestors 'none'; base-uri 'none'; form-action 'self'";
 
-export function zeroTrustHeaders(): MiddlewareHandler {
+export function zeroTrustHeaders(expectedPort?: number): MiddlewareHandler {
   return async (c, next) => {
     c.header('X-Content-Type-Options', 'nosniff');
     c.header('Cache-Control', 'no-store');
@@ -13,7 +13,10 @@ export function zeroTrustHeaders(): MiddlewareHandler {
     c.header('Content-Security-Policy', CSP_POLICY);
 
     const host = c.req.header('host') ?? '';
-    if (!LOCAL_HOST_RE.test(host)) {
+    const validHost = expectedPort
+      ? host === `127.0.0.1:${expectedPort}` || host === `localhost:${expectedPort}`
+      : LOCAL_HOST_RE.test(host);
+    if (!validHost) {
       return c.json({ error: 'Acceso solo local (loopback).' }, 403);
     }
 

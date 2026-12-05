@@ -48,7 +48,7 @@ export function createMobileGateway(options: MobileGatewayOptions): http.Server 
   const deadline = now() + codeMs;
 
   const db = deviceFile ? new DatabaseSync(deviceFile) : null;
-  db?.exec('CREATE TABLE IF NOT EXISTS devices (id TEXT PRIMARY KEY, expires INTEGER NOT NULL)');
+  db?.exec('PRAGMA secure_delete = ON; PRAGMA journal_mode = WAL; PRAGMA busy_timeout = 5000; CREATE TABLE IF NOT EXISTS devices (id TEXT PRIMARY KEY, expires INTEGER NOT NULL)');
 
   const hashDevice = (id: string) =>
     createHash('sha256').update(JSON.stringify([hostname, login, id])).digest('hex');
@@ -254,14 +254,29 @@ if (process.argv[1] && path.resolve(process.argv[1]) === path.resolve(new URL(im
   const gateway = createMobileGateway({
     ...config,
     code,
-    sessionMs: 30 * 24 * 60 * 60 * 1000,
+    sessionMs: 24 * 60 * 60 * 1000,
     deviceFile: path.join(root, '.local/mobile/devices.sqlite'),
   });
+  const accessFile = path.join(root, '.local/mobile/acceso.txt');
+  const clearAccessFile = () => {
+    try {
+      if (fs.existsSync(accessFile)) fs.unlinkSync(accessFile);
+    } catch {
+      /* ignore */
+    }
+  };
   gateway.listen(4318, '127.0.0.1', () => {
     fs.writeFileSync(
-      path.join(root, '.local/mobile/acceso.txt'),
+      accessFile,
       `Cortana Defender Móvil\nhttps://${config.hostname}\nCódigo de un solo uso (10 min): ${code}\n`,
+      { mode: 0o600 },
     );
-    console.log('Cortana Defender Mobile Gateway escuchando en http://127.0.0.1:4318');
+    setTimeout(clearAccessFile, 10 * 60 * 1000).unref();
+    console.log('Cortana Defender Mobile Gateway escuchando en http://127.0.0.1:4318 (sesión 24h)');
+  });
+  gateway.on('close', clearAccessFile);
+  process.on('SIGINT', () => {
+    clearAccessFile();
+    process.exit(0);
   });
 }

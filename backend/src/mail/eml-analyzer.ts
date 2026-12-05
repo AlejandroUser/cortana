@@ -56,10 +56,17 @@ function extractDomain(address: string | undefined): string | null {
 }
 
 function parseAuthHeader(headerVal: string): { spf: string | null; dkim: string | null; dmarc: string | null } {
-  const spf = headerVal.match(/\bspf=(pass|fail|softfail|neutral|none|temperror|permerror)\b/i)?.[1]?.toLowerCase() ?? null;
-  const dkim = headerVal.match(/\bdkim=(pass|fail|neutral|none|temperror|permerror)\b/i)?.[1]?.toLowerCase() ?? null;
-  const dmarc = headerVal.match(/\bdmarc=(pass|fail|bestguesspass|none)\b/i)?.[1]?.toLowerCase() ?? null;
-  return { spf, dkim, dmarc };
+  const pick = (re: RegExp) => {
+    const vals = [...headerVal.matchAll(re)].map((m) => m[1]?.toLowerCase() ?? '');
+    if (vals.includes('fail')) return 'fail';
+    if (vals.includes('softfail')) return 'softfail';
+    return vals[0] || null;
+  };
+  return {
+    spf: pick(/\bspf=(pass|fail|softfail|neutral|none|temperror|permerror)\b/gi),
+    dkim: pick(/\bdkim=(pass|fail|neutral|none|temperror|permerror)\b/gi),
+    dmarc: pick(/\bdmarc=(pass|fail|bestguesspass|none)\b/gi),
+  };
 }
 
 const DOUBLE_EXT_RE =
@@ -390,7 +397,10 @@ export function createEmlAnalyzer(
       analyzedAt: new Date().toISOString(),
     };
 
-    db.saveEmlAnalysis(result);
+    const hasUnverifiedYara = evaluated.attachments.some((a) => a.yaraStatus === 'unknown');
+    if (!hasUnverifiedYara) {
+      db.saveEmlAnalysis(result);
+    }
     return result;
   };
 }

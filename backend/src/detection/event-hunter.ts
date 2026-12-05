@@ -139,6 +139,8 @@ export function createEventHunter({
       const eventByRecord = new Map<string, RawWindowsEvent>();
       const channelsSummary: EventHuntReport['channels'] = [];
 
+      const pendingCursors: Array<{ channel: string; nextCursor: number }> = [];
+
       for (const ch of collected.channels) {
         const prevCursor = db.getEventCursor(ch.channel);
         if (ch.status !== 'ok') {
@@ -179,7 +181,7 @@ export function createEventHunter({
 
         const nextCursor = Math.max(effectiveCursor, ch.maxRecordId);
         if (ch.maxRecordId > 0 || prevCursor !== null) {
-          db.setEventCursor(ch.channel, nextCursor);
+          pendingCursors.push({ channel: ch.channel, nextCursor });
         }
 
         channelsSummary.push({
@@ -192,6 +194,13 @@ export function createEventHunter({
       }
 
       const evalOut = await (evaluateOverride ? evaluateOverride(newEventsToEval) : evaluateWithSigma(newEventsToEval));
+
+      // Solo confirmar avance de cursores si la evaluación pySigma fue exitosa ('ok')
+      if (evalOut.status === 'ok') {
+        for (const c of pendingCursors) {
+          db.setEventCursor(c.channel, c.nextCursor);
+        }
+      }
       let unknownEvents = 0;
 
       for (const res of evalOut.results ?? []) {
