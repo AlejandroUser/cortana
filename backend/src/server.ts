@@ -14,6 +14,7 @@ import { createSigmaRunner } from './detection/sigma-runner.js';
 import { createYaraRunner } from './detection/yara-runner.js';
 import { createDownloadsWatcher } from './detection/downloads-watcher.js';
 import { createProcessAuditor } from './detection/process-auditor.js';
+import { inspectRuleRegistry } from './detection/rule-registry.js';
 import { correlateKillChain } from './detection/killchain-correlator.js';
 import { runPurpleBenchmark } from './detection/benchmark-runner.js';
 import { createEventHunter } from './detection/event-hunter.js';
@@ -100,7 +101,7 @@ export function createDefenderApp(options: CreateDefenderAppOptions) {
     const counts = db.getAlertCounts();
     return c.json({
       application: 'cortana-defender',
-      version: '2.6.0',
+      version: '3.0.0',
       mode: 'local-zero-trust',
       windowsTelemetryAvailable: isWindows,
       sigmaEngineAvailable: fs.existsSync(path.join(projectRoot, 'backend', 'src', 'detection', 'python', 'campana_blue.py')),
@@ -730,6 +731,9 @@ export function createDefenderApp(options: CreateDefenderAppOptions) {
     );
     return c.json({ ...report, alertsCreated });
   });
+
+  // 7f. Detection-as-Code Rule Registry & Integrity Status (v2.7 / v3.0)
+  api.get('/detection/rules/status', (c) => c.json(inspectRuleRegistry(projectRoot)));
 
   // 8. Immutable Audit Log
   api.get('/audit', (c) => c.json({ items: db.listAudit(60) }));

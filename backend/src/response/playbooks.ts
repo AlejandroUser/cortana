@@ -188,6 +188,27 @@ export function resolvePlaybookForAlert(alert: AlertRecord): PlaybookDefinition 
     };
   }
 
+  if (ruleId === '7a4c1e10-9a11-4f4e-9b11-005100100008') {
+    return {
+      id: 'pb-atlas-agentic-exfil',
+      title: 'Playbook: Posible Exfiltración de Secretos Locales (T1552.001 / MITRE ATLAS)',
+      severityGuidance: 'CRÍTICO — Acceso a llaves SSH/AWS/.env combinado con envío saliente; rotar credenciales inmediatamente.',
+      mitreTags: ['attack.credential_access', 'attack.t1552.001', 'attack.aml_t0051'],
+      whyItMatters:
+        'Ataques asistidos por IA e inyecciones indirectas en herramientas/agentes buscan leer llaves privadas (.ssh/id_rsa, .aws/credentials, .env) y enviarlas a un servidor externo.',
+      verificationSteps: [
+        'Inspecciona el extracto PowerShell 4104 en Evidencia & Provenance para confirmar qué archivo fue leído y hacia qué dominio.',
+        'Revisa qué agente, extensión o script reciente pudo disparar esa ejecución.',
+      ],
+      containmentSteps: [
+        'Rota inmediatamente cualquier llave SSH, token API o contraseña almacenada en el archivo afectado.',
+        'Desconecta la red si sospechas exfiltración activa y exporta el Paquete Forense (.md / .json).',
+      ],
+      closureCriteria: 'Credenciales rotadas, origen del script/herramienta eliminado y equipo limpio.',
+      allowlistAllowed: false,
+    };
+  }
+
   if (alert.source === 'drift') {
     if (kind === 'baseline_tampered') {
       return {

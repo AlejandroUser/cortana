@@ -176,6 +176,18 @@ function evaluateMail(mail: ParsedMail): Omit<MailAnalysisResult, 'sha256' | 're
     });
   }
 
+  const hasAuthFailure = authSummary.dmarc === 'fail' || authSummary.spf === 'fail';
+  const hasIdentityDivergence =
+    Boolean(fromDomain && replyToDomain && fromDomain !== replyToDomain) ||
+    Boolean(fromDomain && returnPathDomain && fromDomain !== returnPathDomain);
+  if (hasAuthFailure && hasIdentityDivergence) {
+    findings.push({
+      id: 'polymorphic-identity-mismatch',
+      label: 'Fallo criptográfico (SPF/DMARC) combinado con identidad de dominio desalineada (posible phishing polimórfico asistido por IA).',
+      weight: 25,
+    });
+  }
+
   const hasIdnOrPunycode = (d: string | null) => Boolean(d && (d.includes('xn--') || /[^\x00-\x7F]/.test(d)));
   if (hasIdnOrPunycode(fromDomain) || hasIdnOrPunycode(replyToDomain)) {
     findings.push({

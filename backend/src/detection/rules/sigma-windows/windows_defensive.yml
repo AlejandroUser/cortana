@@ -148,3 +148,32 @@ detection:
             - 'CommandLineEventConsumer'
             - '__FilterToConsumerBinding'
     condition: selection_id and selection_wmi
+---
+title: Exfiltracion de Credenciales o Secretos Locales via PowerShell (ATLAS)
+id: 7a4c1e10-9a11-4f4e-9b11-005100100008
+status: stable
+description: Detecta Event ID 4104 leyendo almacenes de credenciales locales (.ssh, .aws, .env, Login Data) combinado con transferencia saliente.
+level: critical
+tags:
+    - attack.credential_access
+    - attack.t1552.001
+    - attack.aml_t0051
+logsource:
+    product: windows
+    service: powershell
+detection:
+    selection_id:
+        eventId: 4104
+    selection_secret:
+        message|contains:
+            - '.ssh\id_rsa'
+            - '.aws\credentials'
+            - 'Login Data'
+            - '\.env'
+    selection_exfil:
+        message|contains:
+            - 'Invoke-RestMethod'
+            - 'Invoke-WebRequest'
+            - 'Net.WebClient'
+            - 'UploadString'
+    condition: selection_id and selection_secret and selection_exfil

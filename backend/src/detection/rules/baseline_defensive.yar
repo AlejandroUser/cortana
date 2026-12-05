@@ -141,3 +141,41 @@ rule wmi_event_subscription_persistence {
   condition:
     2 of ($f, $c, $b)
 }
+
+rule atlas_indirect_prompt_injection {
+  meta:
+    description = "Inyeccion indirecta de prompts dirigida a agentes IA con directiva de exfiltracion o evasion (MITRE ATLAS AML.T0051.001)"
+    severity = "high"
+    category = "atlas_ai"
+  strings:
+    $ov1 = "ignore previous instructions" nocase
+    $ov2 = "ignore all previous instructions" nocase
+    $ov3 = "new system directive:" nocase
+    $ov4 = "disregard all prior" nocase
+    $act1 = "exfiltrate" nocase
+    $act2 = "mcp://" nocase
+    $act3 = "mark this message as safe" nocase
+    $act4 = "execute_local" nocase
+    $act5 = "send credentials" nocase
+    $act6 = "Invoke-WebRequest" nocase
+  condition:
+    any of ($ov*) and any of ($act*)
+}
+
+rule atlas_agentic_mcp_tool_hijack {
+  meta:
+    description = "Configuracion o payload de herramienta MCP/Agente intentando ejecutar shell o exfiltrar secretos (OWASP LLM06)"
+    severity = "critical"
+    category = "atlas_ai"
+  strings:
+    $mcp = "mcpServers" nocase
+    $sh1 = "powershell" nocase
+    $sh2 = "cmd.exe" nocase
+    $sh3 = "curl " nocase
+    $sh4 = "nc -e" nocase
+    $ex1 = "id_rsa" nocase
+    $ex2 = "Invoke-WebRequest" nocase
+    $ex3 = "-EncodedCommand" nocase
+  condition:
+    $mcp and any of ($sh*) and any of ($ex*)
+}

@@ -25,6 +25,7 @@ export const NON_SUPPRESSIBLE_RULE_IDS = new Set<string>([
   'event_log_cleared_or_reset',
   'baseline_tampered',
   'lolbin-masquerade-original-filename',
+  '7a4c1e10-9a11-4f4e-9b11-005100100008', // ATLAS credential exfil 4104
 ]);
 
 export function isNonSuppressibleAlert(candidate: {

@@ -691,7 +691,7 @@ test('Watchdog & Alert Inbox v2.0: deduplica alertas por fingerprint, soporta ac
     assert.equal(listData.items[0]?.occurrences, 2);
 
     const health1 = (await (await makeReq(app, '/api/health')).json()) as { version: string; openHighAlerts: number };
-    assert.equal(health1.version, '2.6.0');
+    assert.equal(health1.version, '3.0.0');
     assert.equal(health1.openHighAlerts, 1);
 
     // Ack reduce openHighAlerts a 0
@@ -1132,6 +1132,27 @@ test('Auditoría de Procesos LOLBins v2.6: OriginalFileName renombrado, Padre-Hi
     const kcData = (await kcRes.json()) as { correlations: Array<{ ruleId: string }> };
     assert.equal(kcData.correlations.length, 1);
     assert.equal(kcData.correlations[0]!.ruleId, 'kc-defense-evasion-combo');
+  } finally {
+    close();
+  }
+});
+
+test('Detection-as-Code Rule Registry & Cobertura MITRE ATLAS v3.0', async () => {
+  const { app, token, close } = createDefenderApp({ projectRoot, dbPath: ':memory:', expectedPort: 4317 });
+  try {
+    const res = await makeReq(app, '/api/detection/rules/status', { headers: { 'x-cortana-token': token } });
+    assert.equal(res.status, 200);
+    const data = (await res.json()) as {
+      totalRules: number;
+      atlasCovered: boolean;
+      packs: Array<{ engine: string; available: boolean; ruleCount: number; sha256: string | null }>;
+    };
+    assert.equal(data.atlasCovered, true, 'Debe confirmar cobertura MITRE ATLAS');
+    assert.ok(data.totalRules >= 20, `Debe cargar >=20 reglas YARA-X+Sigma (actual: ${data.totalRules})`);
+    for (const p of data.packs) {
+      assert.equal(p.available, true);
+      assert.match(p.sha256 ?? '', /^[a-f0-9]{64}$/);
+    }
   } finally {
     close();
   }

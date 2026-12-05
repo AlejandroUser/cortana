@@ -860,7 +860,7 @@ export function App() {
           <div>
             <div className="brand-title-row">
               <h1>Cortana Defender</h1>
-              <span className="soc-badge">ZERO-TRUST LOCAL · v2.6</span>
+              <span className="soc-badge">ZERO-TRUST LOCAL · v3.0</span>
             </div>
             <div className="live-indicator">
               <span

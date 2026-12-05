@@ -85,9 +85,9 @@ export function KpiStrip(props: KpiStripProps) {
           <IconTerminal size={15} />
         </div>
         <div className="kpi-value accent">
-          42/42 <span className="pill">0% FPR</span>
+          48/48 <span className="pill">0% FPR</span>
         </div>
-        <div className="kpi-sub">YARA-X (10) · Sigma (7) · Kill-Chain · IA Local</div>
+        <div className="kpi-sub">YARA-X (12) · Sigma (8) · Kill-Chain · ATLAS</div>
       </button>
     </section>
   );

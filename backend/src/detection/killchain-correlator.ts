@@ -34,7 +34,9 @@ export function classifyAlertStage(alert: AlertRecord): KillChainStage | null {
   if (alert.source === 'sigma_events') {
     if (EVASION_RULE_IDS.has(ruleId) || EVASION_RULE_IDS.has(kind)) return 'defense_evasion';
     if (PERSISTENCE_RULE_IDS.has(ruleId)) return 'persistence';
-    if (ruleId === '7a4c1e10-9a11-4f4e-9b11-105900100001') return 'execution';
+    if (ruleId === '7a4c1e10-9a11-4f4e-9b11-105900100001' || ruleId === '7a4c1e10-9a11-4f4e-9b11-005100100008') {
+      return 'execution';
+    }
   }
 
   if (alert.source === 'process_lolbins') {

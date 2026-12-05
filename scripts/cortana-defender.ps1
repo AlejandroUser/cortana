@@ -1,5 +1,5 @@
 ﻿param(
-    [ValidateSet('start', 'mobile', 'desktop', 'doctor', 'test', 'benchmark', 'install-startup', 'uninstall-startup')]
+    [ValidateSet('start', 'mobile', 'desktop', 'doctor', 'test', 'benchmark', 'verify-rules', 'install-startup', 'uninstall-startup')]
     [string]$Action = 'start',
     [switch]$NoPersist
 )
@@ -11,7 +11,7 @@ $StartMenuLink = Join-Path ([Environment]::GetFolderPath('Programs')) 'Cortana D
 
 switch ($Action) {
     'doctor' {
-        Write-Host "=== Cortana Defender v2.1.0 · Doctor ===" -ForegroundColor Cyan
+        Write-Host "=== Cortana Defender v3.0.0 · Doctor ===" -ForegroundColor Cyan
         Write-Host "Node: $(node -v)"
         Write-Host "Python: $(python --version 2>&1)"
         Write-Host "pySigma local: $(Test-Path "$Root\.local\blue-tools\python-packages\sigma")"
@@ -48,6 +48,19 @@ switch ($Action) {
             & npx @argsList
             if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
         } finally { Pop-Location }
+    }
+    'verify-rules' {
+        Write-Host "=== Cortana Defender v3.0.0 · Detection-as-Code Rule Gate ===" -ForegroundColor Cyan
+        $env:PYTHONPATH = "$Root\.local\blue-tools\python-packages"
+        $env:PYTHONDONTWRITEBYTECODE = "1"
+        python -m unittest discover -s "$Root\backend\src\detection\python" -p "*_test.py" -v
+        if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+        Push-Location "$Root\backend"
+        try {
+            & npx tsx src/detection/benchmark-runner.ts --no-persist
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+        } finally { Pop-Location }
+        Write-Host "Todas las reglas YARA-X, Sigma y el Benchmark Gate 48/48 pasaron con 0% FPR." -ForegroundColor Green
     }
     'desktop' {
         $exe = "$Root\.local\desktop\CortanaDefender.exe"

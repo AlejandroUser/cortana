@@ -132,6 +132,40 @@
       ]
     },
     {
+      "id": "eml-pos-polymorphic-ai-lure",
+      "mitre": "T1566.002",
+      "expected": "positive",
+      "source": "synthetic",
+      "expectedRuleIds": ["polymorphic-identity-mismatch", "dmarc-fail", "reply-domain-mismatch"],
+      "emlLines": [
+        "From: Direccion Financiera <finanzas@proveedor-aliado.example>",
+        "Reply-To: tesoreria@cobros-externos.invalid",
+        "Return-Path: <bounce@envio-ajeno.invalid>",
+        "Authentication-Results: mx.example; spf=fail; dmarc=fail",
+        "Subject: Actualizacion de datos bancarios para el trimestre",
+        "MIME-Version: 1.0",
+        "Content-Type: text/plain; charset=\"utf-8\"",
+        "",
+        "Estimado equipo, agradecemos confirmar por este medio la recepcion de nuestra nueva cuenta corporativa para los pagos programados de la proxima semana. Quedamos atentos."
+      ]
+    },
+    {
+      "id": "eml-neg-polite-vendor-aligned",
+      "expected": "negative",
+      "source": "synthetic",
+      "emlLines": [
+        "From: Direccion Financiera <finanzas@proveedor-aliado.example>",
+        "Reply-To: finanzas@proveedor-aliado.example",
+        "Return-Path: <finanzas@proveedor-aliado.example>",
+        "Authentication-Results: mx.example; spf=pass; dkim=pass; dmarc=pass",
+        "Subject: Confirmacion de calendario de entregas",
+        "MIME-Version: 1.0",
+        "Content-Type: text/plain; charset=\"utf-8\"",
+        "",
+        "Estimado equipo, confirmamos que las entregas programadas para la proxima semana siguen segun calendario."
+      ]
+    },
+    {
       "id": "eml-neg-benign-pdf-attachment",
       "expected": "negative",
       "source": "synthetic",
