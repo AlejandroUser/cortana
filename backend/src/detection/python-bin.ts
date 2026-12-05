@@ -1,3 +1,4 @@
+import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
 
@@ -8,7 +9,7 @@ let cachedPythonPath: string | null = null;
  * relative binaries in the current working directory (CWE-427).
  */
 export function resolvePythonExecutable(): string {
-  if (cachedPythonPath && fs.existsSync(cachedPythonPath)) {
+  if (cachedPythonPath) {
     return cachedPythonPath;
   }
 
@@ -19,22 +20,35 @@ export function resolvePythonExecutable(): string {
   }
 
   const isWin = process.platform === 'win32';
+  const cwdNorm = path.resolve(process.cwd()).toLowerCase();
+
+  if (isWin) {
+    const whereExe = path.join(process.env.SystemRoot || 'C:\\Windows', 'System32', 'where.exe');
+    const probe = spawnSync(whereExe, ['python.exe'], { encoding: 'utf8', shell: false, windowsHide: true, timeout: 2000 });
+    if (probe.status === 0 && probe.stdout) {
+      for (const line of probe.stdout.split(/\r?\n/)) {
+        const candidate = line.trim();
+        if (!candidate || !path.isAbsolute(candidate)) continue;
+        if (path.dirname(candidate).toLowerCase() === cwdNorm) continue;
+        cachedPythonPath = candidate;
+        return cachedPythonPath;
+      }
+    }
+  }
+
   const candidates = isWin ? ['python.exe', 'python3.exe'] : ['python3', 'python'];
-  const pathDirs = (process.env.PATH ?? '')
+  const rawPath = process.env.PATH ?? process.env.Path ?? '';
+  const pathDirs = rawPath
     .split(path.delimiter)
-    .map((d) => d.trim())
+    .map((d) => d.trim().replace(/^"+|"+$/g, ''))
     .filter((d) => d.length > 0 && path.isAbsolute(d));
 
-  const cwdNorm = path.resolve(process.cwd()).toLowerCase();
   for (const dir of pathDirs) {
-    // Skip current working directory entries to prevent CWD binary hijacking
     if (path.resolve(dir).toLowerCase() === cwdNorm) continue;
     for (const bin of candidates) {
       const full = path.join(dir, bin);
       try {
-        if (fs.existsSync(full) && fs.statSync(full).isFile()) {
-          // On Windows, skip the 0-byte WindowsApps Store stub
-          if (isWin && full.toLowerCase().includes('\\microsoft\\windowsapps\\')) continue;
+        if (fs.existsSync(full)) {
           cachedPythonPath = full;
           return cachedPythonPath;
         }
@@ -44,7 +58,5 @@ export function resolvePythonExecutable(): string {
     }
   }
 
-  // Fallback to standard OS locations
-  const fallback = isWin ? 'python.exe' : '/usr/bin/python3';
-  return fallback;
+  return isWin ? 'python.exe' : '/usr/bin/python3';
 }

@@ -33,17 +33,23 @@ export function buildForensicBundle(params: {
   counts: { open: number; openHigh: number };
   activeBaseline: BaselineRecord | null;
 }): ForensicIncidentBundle {
-  const playbook = resolvePlaybookForAlert(params.alert);
+  const safeAlert: AlertRecord = {
+    ...params.alert,
+    title: defangText(params.alert.title),
+    summary: defangText(params.alert.summary),
+    provenance: defangValue(params.alert.provenance) as Record<string, unknown>,
+  };
+  const rawPlaybook = resolvePlaybookForAlert(safeAlert);
+  const playbook = {
+    ...rawPlaybook,
+    verificationSteps: rawPlaybook.verificationSteps.map((s) => defangText(s)),
+    containmentSteps: rawPlaybook.containmentSteps.map((s) => defangText(s)),
+  };
   return {
     schemaVersion: '2.1',
     exportedAt: new Date().toISOString(),
     application: 'cortana-defender',
-    alert: {
-      ...params.alert,
-      title: defangText(params.alert.title),
-      summary: defangText(params.alert.summary),
-      provenance: defangValue(params.alert.provenance) as Record<string, unknown>,
-    },
+    alert: safeAlert,
     playbook,
     hostSummary: {
       openAlerts: params.counts.open,
