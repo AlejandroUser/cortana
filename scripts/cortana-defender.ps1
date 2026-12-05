@@ -6,10 +6,12 @@
 $ErrorActionPreference = 'Stop'
 $Root = Split-Path -Parent $PSScriptRoot
 $StartupLink = Join-Path ([Environment]::GetFolderPath('Startup')) 'Cortana Defender.lnk'
+$DesktopLink = Join-Path ([Environment]::GetFolderPath('Desktop')) 'Cortana Defender.lnk'
+$StartMenuLink = Join-Path ([Environment]::GetFolderPath('Programs')) 'Cortana Defender.lnk'
 
 switch ($Action) {
     'doctor' {
-        Write-Host "=== Cortana Defender v2.0.0 · Doctor ===" -ForegroundColor Cyan
+        Write-Host "=== Cortana Defender v2.1.0 · Doctor ===" -ForegroundColor Cyan
         Write-Host "Node: $(node -v)"
         Write-Host "Python: $(python --version 2>&1)"
         Write-Host "pySigma local: $(Test-Path "$Root\.local\blue-tools\python-packages\sigma")"
@@ -20,6 +22,8 @@ switch ($Action) {
         Write-Host "Frontend SOC compilado: $(Test-Path "$Root\frontend\dist\index.html")"
         Write-Host "App nativa WebView2 Tray: $(Test-Path "$Root\.local\desktop\CortanaDefender.exe")"
         Write-Host "Inicio automático Windows: $(Test-Path $StartupLink)"
+        Write-Host "Atajo rápido Escritorio (Ctrl+Alt+C): $(Test-Path $DesktopLink)"
+        Write-Host "Acceso Menú Inicio: $(Test-Path $StartMenuLink)"
         try {
             $health = Invoke-RestMethod -Uri "http://127.0.0.1:4317/api/health" -TimeoutSec 2
             Write-Host "Servidor local (4317): ACTIVO (v$($health.version) · TI=$($health.threatIntelMode) · IA=$($health.aiExplainerMode) · Alertas=$($health.openAlerts) [$($health.openHighAlerts) High/Crit])" -ForegroundColor Green
@@ -56,19 +60,32 @@ switch ($Action) {
         $exe = "$Root\.local\desktop\CortanaDefender.exe"
         if (-not (Test-Path $exe)) { & "$Root\desktop\build-defender.ps1" }
         $ws = New-Object -ComObject WScript.Shell
-        $sc = $ws.CreateShortcut($StartupLink)
-        $sc.TargetPath = $exe
-        $sc.WorkingDirectory = Split-Path -Parent $exe
-        $sc.Description = 'Cortana Defender v2.0 · SOC Local Zero-Trust'
-        $sc.Save()
-        Write-Host "Inicio automático registrado: $StartupLink" -ForegroundColor Green
+        foreach ($item in @(
+            @{ Path = $StartupLink;   Hotkey = '';           Label = 'Inicio automático Windows' },
+            @{ Path = $DesktopLink;   Hotkey = 'CTRL+ALT+C'; Label = 'Escritorio (atajo Ctrl+Alt+C)' },
+            @{ Path = $StartMenuLink; Hotkey = '';           Label = 'Menú Inicio' }
+        )) {
+            $sc = $ws.CreateShortcut($item.Path)
+            $sc.TargetPath = $exe
+            $sc.WorkingDirectory = Split-Path -Parent $exe
+            $sc.Description = 'Cortana Defender v2.1 · SOC Local Zero-Trust'
+            if ($item.Hotkey) { $sc.Hotkey = $item.Hotkey }
+            $sc.Save()
+            Write-Host "$($item.Label) registrado: $($item.Path)" -ForegroundColor Green
+        }
     }
     'uninstall-startup' {
-        if (Test-Path $StartupLink) {
-            Remove-Item -Force $StartupLink
-            Write-Host "Inicio automático eliminado." -ForegroundColor Yellow
+        $removed = 0
+        foreach ($lnk in @($StartupLink, $DesktopLink, $StartMenuLink)) {
+            if (Test-Path $lnk) {
+                Remove-Item -Force $lnk
+                $removed++
+            }
+        }
+        if ($removed -gt 0) {
+            Write-Host "Accesos directos e inicio automático eliminados ($removed)." -ForegroundColor Yellow
         } else {
-            Write-Host "No había acceso directo en Startup."
+            Write-Host "No había accesos directos instalados."
         }
     }
     'mobile' {
