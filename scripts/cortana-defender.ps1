@@ -54,7 +54,7 @@ switch ($Action) {
         if (-not (Test-Path $exe)) {
             & "$Root\desktop\build-defender.ps1"
         }
-        Start-Process -FilePath $exe
+        Start-Process -FilePath 'explorer.exe' -ArgumentList "`"$exe`""
     }
     'install-startup' {
         $exe = "$Root\.local\desktop\CortanaDefender.exe"

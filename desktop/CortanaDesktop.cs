@@ -14,12 +14,10 @@ internal static class CortanaDefenderDesktop
 {
     private static readonly Uri Home = new Uri("http://127.0.0.1:4317/");
     private static readonly Uri HealthUrl = new Uri("http://127.0.0.1:4317/api/health");
+    private const string ShowEventName = @"Local\CortanaDefenderShowEvent";
     private static Process _ownedBackend;
     private static bool _exiting;
     private static int _lastHighAlerts = -1;
-
-    [DllImport("user32.dll")] private static extern bool ShowWindowAsync(IntPtr window, int command);
-    [DllImport("user32.dll")] private static extern bool SetForegroundWindow(IntPtr window);
 
     [STAThread]
     private static void Main()
@@ -28,15 +26,14 @@ internal static class CortanaDefenderDesktop
         using (var instance = new Mutex(true, @"Local\CortanaDefenderSOCWindow", out first))
         {
             if (first) { RunTrayApp(); return; }
-            foreach (var process in Process.GetProcessesByName("CortanaDefender"))
-            using (process)
+            try
             {
-                var handle = process.MainWindowHandle;
-                if (handle == IntPtr.Zero) continue;
-                ShowWindowAsync(handle, 9);
-                SetForegroundWindow(handle);
-                break;
+                using (var showEvent = EventWaitHandle.OpenExisting(ShowEventName))
+                {
+                    showEvent.Set();
+                }
             }
+            catch { }
         }
     }
 
@@ -144,7 +141,8 @@ internal static class CortanaDefenderDesktop
         using (var menu = new ContextMenuStrip())
         using (var pollTimer = new System.Windows.Forms.Timer())
         {
-            window.Text = "Cortana Defender v2.0 · SOC Local";
+            window.Text = "Cortana Defender v2.1 · SOC Local";
+            window.StartPosition = FormStartPosition.CenterScreen;
             window.Width = 1280;
             window.Height = 840;
             view.Dock = DockStyle.Fill;
@@ -157,8 +155,24 @@ internal static class CortanaDefenderDesktop
             Action showWindow = () => {
                 window.Show();
                 window.WindowState = FormWindowState.Normal;
+                window.TopMost = true;
+                window.TopMost = false;
                 window.Activate();
+                window.BringToFront();
             };
+
+            EventWaitHandle showSignal = new EventWaitHandle(false, EventResetMode.AutoReset, ShowEventName);
+            var signalThread = new Thread(() => {
+                while (!_exiting)
+                {
+                    if (showSignal.WaitOne(500) && !_exiting && window.IsHandleCreated)
+                    {
+                        try { window.BeginInvoke(showWindow); } catch { }
+                    }
+                }
+            });
+            signalThread.IsBackground = true;
+            signalThread.Start();
 
             menu.Items.Add("Abrir Cortana Defender", null, (s, e) => showWindow());
             menu.Items.Add("Salir", null, (s, e) => {
@@ -206,6 +220,7 @@ internal static class CortanaDefenderDesktop
             window.Shown += async delegate {
                 try
                 {
+                    showWindow();
                     var environment = await CoreWebView2Environment.CreateAsync(null,
                         Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "perfil-defender"));
                     await view.EnsureCoreWebView2Async(environment);
@@ -241,6 +256,8 @@ internal static class CortanaDefenderDesktop
             };
 
             Application.Run(window);
+            _exiting = true;
+            try { showSignal.Set(); showSignal.Dispose(); } catch { }
             pollTimer.Stop();
             tray.Visible = false;
             StopOwnedBackend();
