@@ -21,6 +21,28 @@ class SigmaWindowsEventsTests(unittest.TestCase):
         self.assertEqual(out["results"][0]["status"], "match")
         self.assertEqual(out["results"][1]["status"], "match")
 
+    def test_defender_5007_tuning_benign_vs_sensitive(self):
+        out = evaluate_events(
+            [
+                {
+                    "recordId": 20,
+                    "eventId": 5007,
+                    "channel": "Microsoft-Windows-Windows Defender/Operational",
+                    "message": "Microsoft Defender Antivirus Configuration has changed. Old value: SignatureVersion 1.401 -> New value: 1.402",
+                },
+                {
+                    "recordId": 21,
+                    "eventId": 5007,
+                    "channel": "Microsoft-Windows-Windows Defender/Operational",
+                    "message": "Microsoft Defender Antivirus Configuration has changed. HKLM\\SOFTWARE\\Microsoft\\Windows Defender\\Exclusions\\Paths\\C:\\Users\\Public",
+                },
+            ]
+        )
+        self.assertEqual(out["status"], "ok")
+        self.assertEqual(out["results"][0]["status"], "no_match")
+        self.assertEqual(out["results"][1]["status"], "match")
+        self.assertEqual(out["results"][1]["matches"][0]["ruleId"], "7a4c1e10-9a11-4f4e-9b11-156200100005")
+
     def test_benign_event_no_match_and_malformed_unknown(self):
         out = evaluate_events(
             [

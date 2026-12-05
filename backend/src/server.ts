@@ -1,8 +1,8 @@
-import { randomBytes } from 'node:crypto';
+import { randomBytes, randomUUID } from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { Hono } from 'hono';
-import { DefenderDatabase } from './storage/db.js';
+import { DefenderDatabase, isNonSuppressibleAlert } from './storage/db.js';
 import { limitJsonPayload, requireSessionToken, zeroTrustHeaders } from './security/middleware.js';
 import { createTelemetryService, type TelemetryService } from './telemetry/defender.js';
 import { computeDrift, createBaselineRecord } from './telemetry/baseline-drift.js';
@@ -16,7 +16,17 @@ import { runPurpleBenchmark } from './detection/benchmark-runner.js';
 import { createEventHunter } from './detection/event-hunter.js';
 import { createLocalAiExplainer, type LocalAiConfig } from './ai/local-explainer.js';
 import { createWatchdog } from './watchdog/watchdog.js';
-import type { AlertStatus, BaselineSnapshot, CollectedChannelResult, VerifiedEvidenceBundle, YaraScanResult } from './contracts/types.js';
+import { resolvePlaybookForAlert } from './response/playbooks.js';
+import { buildForensicBundle, renderForensicMarkdown } from './response/incident-export.js';
+import type {
+  AlertSource,
+  AlertStatus,
+  AllowlistMatchField,
+  BaselineSnapshot,
+  CollectedChannelResult,
+  VerifiedEvidenceBundle,
+  YaraScanResult,
+} from './contracts/types.js';
 
 export interface CreateDefenderAppOptions {
   projectRoot: string;
@@ -71,7 +81,7 @@ export function createDefenderApp(options: CreateDefenderAppOptions) {
     const counts = db.getAlertCounts();
     return c.json({
       application: 'cortana-defender',
-      version: '2.0.1',
+      version: '2.1.0',
       mode: 'local-zero-trust',
       windowsTelemetryAvailable: isWindows,
       sigmaEngineAvailable: fs.existsSync(path.join(projectRoot, 'backend', 'src', 'detection', 'python', 'campana_blue.py')),
@@ -417,6 +427,44 @@ export function createDefenderApp(options: CreateDefenderAppOptions) {
     return c.json({ items: db.listAlerts(filter, 80), counts: db.getAlertCounts() });
   });
 
+  api.post('/alerts/bulk-ack', limitJsonPayload(16 * 1024), (c) => {
+    const body = c.get('jsonBody') as { confirmed?: boolean; ids?: unknown };
+    if (body.confirmed !== true) {
+      db.recordAudit('local', 'alerts.bulk_ack', 'denied', 'Missing confirmed:true');
+      return c.json({ error: 'Se requiere confirmed: true para reconocer alertas en lote.' }, 400);
+    }
+    const ids = Array.isArray(body.ids) ? body.ids.filter((x): x is string => typeof x === 'string') : undefined;
+    const updatedCount = db.bulkAckAlerts(ids);
+    db.recordAudit('local', 'alerts.bulk_ack', 'ok', `updated=${updatedCount}`);
+    return c.json({ updatedCount, counts: db.getAlertCounts() });
+  });
+
+  api.get('/alerts/:id/playbook', (c) => {
+    const alert = db.getAlert(c.req.param('id'));
+    if (!alert) return c.json({ error: 'Alerta no encontrada.' }, 404);
+    const playbook = resolvePlaybookForAlert(alert);
+    return c.json({ alertId: alert.id, playbook });
+  });
+
+  api.get('/alerts/:id/export', (c) => {
+    const alert = db.getAlert(c.req.param('id'));
+    if (!alert) return c.json({ error: 'Alerta no encontrada.' }, 404);
+    const bundle = buildForensicBundle({
+      alert,
+      counts: db.getAlertCounts(),
+      activeBaseline: db.getActiveBaseline(),
+    });
+    const format = c.req.query('format') === 'md' ? 'md' : 'json';
+    db.recordAudit('local', 'alerts.export', 'ok', `id=${alert.id} format=${format}`);
+    if (format === 'md') {
+      c.header('Content-Type', 'text/markdown; charset=utf-8');
+      c.header('Content-Disposition', `attachment; filename="cortana-incident-${alert.id.slice(0, 8)}.md"`);
+      return c.body(renderForensicMarkdown(bundle), 200);
+    }
+    c.header('Content-Disposition', `attachment; filename="cortana-incident-${alert.id.slice(0, 8)}.json"`);
+    return c.json(bundle);
+  });
+
   api.post('/alerts/:id/ack', limitJsonPayload(1024), (c) => {
     const updated = db.updateAlertStatus(c.req.param('id'), 'ack');
     if (!updated) return c.json({ error: 'Alerta no encontrada.' }, 404);
@@ -429,6 +477,84 @@ export function createDefenderApp(options: CreateDefenderAppOptions) {
     if (!updated) return c.json({ error: 'Alerta no encontrada.' }, 404);
     db.recordAudit('local', 'alerts.mute', 'ok', `id=${updated.id}`);
     return c.json({ alert: updated });
+  });
+
+  // 7b. Auditable Allowlist / Suppression Rules (Zero-Trust)
+  api.get('/allowlist', (c) => c.json({ items: db.listAllowlistRules() }));
+
+  api.post('/allowlist', limitJsonPayload(4096), (c) => {
+    const body = c.get('jsonBody') as {
+      confirmed?: boolean;
+      source?: unknown;
+      matchField?: unknown;
+      pattern?: unknown;
+      reason?: unknown;
+      expiresDays?: unknown;
+    };
+    if (body.confirmed !== true) {
+      db.recordAudit('local', 'allowlist.create', 'denied', 'Missing confirmed:true');
+      return c.json({ error: 'Se requiere confirmed: true para crear una regla de Allowlist.' }, 400);
+    }
+    const source = body.source as AlertSource;
+    const matchField = body.matchField as AllowlistMatchField;
+    const pattern = typeof body.pattern === 'string' ? body.pattern.trim() : '';
+    const reason = typeof body.reason === 'string' ? body.reason.trim() : '';
+
+    if (!['sigma_events', 'drift', 'defender_health'].includes(source)) {
+      return c.json({ error: 'Origen de alerta no válido.' }, 400);
+    }
+    if (!['ruleId', 'title', 'summary_contains', 'key'].includes(matchField)) {
+      return c.json({ error: 'Campo de coincidencia no válido.' }, 400);
+    }
+    if (pattern.length < 3 || pattern.length > 200) {
+      return c.json({ error: 'El patrón literal debe tener entre 3 y 200 caracteres.' }, 400);
+    }
+    if (reason.length < 5 || reason.length > 300) {
+      return c.json({ error: 'Debes indicar un motivo auditable (entre 5 y 300 caracteres).' }, 400);
+    }
+    if (
+      isNonSuppressibleAlert({
+        source,
+        ruleId: matchField === 'ruleId' ? pattern : null,
+        kind: matchField === 'key' ? pattern : null,
+        title: matchField === 'title' ? pattern : undefined,
+      })
+    ) {
+      db.recordAudit('local', 'allowlist.create', 'denied', `Non-suppressible guard triggered source=${source} pattern=${pattern.slice(0, 60)}`);
+      return c.json(
+        { error: 'Por seguridad Zero-Trust no se permite suprimir alertas críticas de Defender, anti-forense ni integridad de línea base.' },
+        400,
+      );
+    }
+
+    let expiresAt: string | null = null;
+    if (typeof body.expiresDays === 'number' && Number.isFinite(body.expiresDays) && body.expiresDays > 0) {
+      const days = Math.min(365, Math.max(1, Math.floor(body.expiresDays)));
+      expiresAt = new Date(Date.now() + days * 24 * 60 * 60 * 1000).toISOString();
+    }
+
+    const rule = db.createAllowlistRule({
+      id: randomUUID(),
+      source,
+      matchField,
+      pattern,
+      reason,
+      expiresAt,
+    });
+    db.recordAudit('local', 'allowlist.create', 'ok', `id=${rule.id} source=${source} field=${matchField} pattern=${pattern.slice(0, 60)}`);
+    return c.json({ rule }, 201);
+  });
+
+  api.delete('/allowlist/:id', (c) => {
+    if (c.req.query('confirmed') !== 'true') {
+      db.recordAudit('local', 'allowlist.delete', 'denied', 'Missing confirmed=true');
+      return c.json({ error: 'Se requiere confirmed=true para revocar una regla de Allowlist.' }, 400);
+    }
+    const id = c.req.param('id');
+    const ok = db.deleteAllowlistRule(id);
+    if (!ok) return c.json({ error: 'Regla de Allowlist no encontrada.' }, 404);
+    db.recordAudit('local', 'allowlist.delete', 'ok', `id=${id}`);
+    return c.json({ deleted: true, id });
   });
 
   api.get('/watchdog/status', (c) => c.json(watchdog.getStatus()));

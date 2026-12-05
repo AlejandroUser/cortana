@@ -22,10 +22,10 @@ detection:
             - 'Invoke-WebRequest'
     condition: selection_id and selection_content
 ---
-title: Windows Defender Desactivado o Configuracion Alterada
+title: Windows Defender Proteccion en Tiempo Real Desactivada
 id: 7a4c1e10-9a11-4f4e-9b11-156200100002
 status: stable
-description: Detecta desactivacion de proteccion en tiempo real (5001) o modificacion de configuracion Defender (5007).
+description: Detecta desactivacion de la proteccion en tiempo real de Microsoft Defender (Event ID 5001).
 level: critical
 tags:
     - attack.defense_evasion
@@ -35,10 +35,34 @@ logsource:
     service: windefend
 detection:
     selection:
-        eventId:
-            - 5001
-            - 5007
+        eventId: 5001
     condition: selection
+---
+title: Windows Defender Exclusion o Modulo Critico Alterado
+id: 7a4c1e10-9a11-4f4e-9b11-156200100005
+status: stable
+description: Detecta cambios de configuracion en Microsoft Defender (Event ID 5007) que anaden exclusiones o desactivan protecciones, ignorando actualizaciones rutinarias de firmas.
+level: high
+tags:
+    - attack.defense_evasion
+    - attack.t1562.001
+logsource:
+    product: windows
+    service: windefend
+detection:
+    selection_id:
+        eventId: 5007
+    selection_sensitive:
+        message|contains:
+            - 'DisableRealtimeMonitoring'
+            - 'DisableBehaviorMonitoring'
+            - 'DisableIOAVProtection'
+            - 'DisableScriptScanning'
+            - 'Exclusions\Paths'
+            - 'Exclusions\Processes'
+            - 'Exclusions\Extensions'
+            - 'MAPSReporting'
+    condition: selection_id and selection_sensitive
 ---
 title: Nueva Tarea Programada con Ruta Sospechosa
 id: 7a4c1e10-9a11-4f4e-9b11-105300500003

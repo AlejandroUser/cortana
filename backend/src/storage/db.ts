@@ -6,6 +6,8 @@ import type {
   AlertSeverity,
   AlertSource,
   AlertStatus,
+  AllowlistMatchField,
+  AllowlistRule,
   AuditLogEntry,
   BaselineRecord,
   BenchmarkReport,
@@ -14,6 +16,25 @@ import type {
   EventHuntReport,
   MailAnalysisResult,
 } from '../contracts/types.js';
+
+export const NON_SUPPRESSIBLE_RULE_IDS = new Set<string>([
+  '7a4c1e10-9a11-4f4e-9b11-156200100002', // Defender real-time disabled (5001)
+  '7a4c1e10-9a11-4f4e-9b11-107000100004', // Event Log cleared (104/1102)
+  'anti_forensics_log_reset',
+  'baseline_tampered',
+]);
+
+export function isNonSuppressibleAlert(candidate: {
+  source: AlertSource;
+  ruleId?: string | null;
+  kind?: string | null;
+  title?: string;
+}): boolean {
+  if (candidate.source === 'defender_health') return true;
+  if (candidate.ruleId && NON_SUPPRESSIBLE_RULE_IDS.has(candidate.ruleId)) return true;
+  if (candidate.kind && NON_SUPPRESSIBLE_RULE_IDS.has(candidate.kind)) return true;
+  return false;
+}
 
 export class DefenderDatabase {
   public readonly db: DatabaseSync;
@@ -117,6 +138,19 @@ export class DefenderDatabase {
         first_seen_at TEXT NOT NULL,
         last_seen_at TEXT NOT NULL,
         occurrences INTEGER NOT NULL DEFAULT 1
+      );
+
+      CREATE TABLE IF NOT EXISTS allowlist_rules (
+        id TEXT PRIMARY KEY,
+        source TEXT NOT NULL,
+        match_field TEXT NOT NULL,
+        pattern TEXT NOT NULL,
+        reason TEXT NOT NULL,
+        created_at TEXT NOT NULL,
+        expires_at TEXT,
+        enabled INTEGER NOT NULL DEFAULT 1,
+        hit_count INTEGER NOT NULL DEFAULT 0,
+        last_hit_at TEXT
       );
     `);
   }
@@ -417,11 +451,118 @@ export class DefenderDatabase {
     return rows.map((r) => this.mapAlert(r));
   }
 
+  public getAlert(id: string): AlertRecord | null {
+    const row = this.db.prepare('SELECT * FROM alerts WHERE id = ?').get(id) as Record<string, unknown> | undefined;
+    return row ? this.mapAlert(row) : null;
+  }
+
   public updateAlertStatus(id: string, status: AlertStatus): AlertRecord | null {
     const res = this.db.prepare('UPDATE alerts SET status = ? WHERE id = ?').run(status, id);
     if (!res.changes) return null;
     const row = this.db.prepare('SELECT * FROM alerts WHERE id = ?').get(id) as Record<string, unknown> | undefined;
     return row ? this.mapAlert(row) : null;
+  }
+
+  public bulkAckAlerts(ids?: string[]): number {
+    if (Array.isArray(ids) && ids.length > 0) {
+      let updated = 0;
+      const stmt = this.db.prepare("UPDATE alerts SET status = 'ack' WHERE id = ? AND status = 'open'");
+      for (const id of ids.slice(0, 200)) {
+        const r = stmt.run(id);
+        updated += Number(r.changes ?? 0);
+      }
+      return updated;
+    }
+    const r = this.db.prepare("UPDATE alerts SET status = 'ack' WHERE status = 'open'").run();
+    return Number(r.changes ?? 0);
+  }
+
+  public createAllowlistRule(input: {
+    id: string;
+    source: AlertSource;
+    matchField: AllowlistMatchField;
+    pattern: string;
+    reason: string;
+    expiresAt: string | null;
+  }): AllowlistRule {
+    const now = new Date().toISOString();
+    this.db
+      .prepare(
+        `INSERT INTO allowlist_rules
+         (id, source, match_field, pattern, reason, created_at, expires_at, enabled, hit_count, last_hit_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, 1, 0, NULL)`,
+      )
+      .run(input.id, input.source, input.matchField, input.pattern, input.reason, now, input.expiresAt);
+    const row = this.db.prepare('SELECT * FROM allowlist_rules WHERE id = ?').get(input.id) as Record<string, unknown>;
+    return this.mapAllowlistRule(row);
+  }
+
+  public listAllowlistRules(): AllowlistRule[] {
+    const rows = this.db
+      .prepare('SELECT * FROM allowlist_rules ORDER BY created_at DESC LIMIT 200')
+      .all() as Array<Record<string, unknown>>;
+    return rows.map((r) => this.mapAllowlistRule(r));
+  }
+
+  public deleteAllowlistRule(id: string): boolean {
+    const res = this.db.prepare('DELETE FROM allowlist_rules WHERE id = ?').run(id);
+    return Number(res.changes ?? 0) > 0;
+  }
+
+  public matchAllowlistRule(candidate: {
+    source: AlertSource;
+    title: string;
+    summary: string;
+    ruleId?: string | null;
+    kind?: string | null;
+    key?: string | null;
+  }): AllowlistRule | null {
+    if (isNonSuppressibleAlert(candidate)) return null;
+    const nowIso = new Date().toISOString();
+    const rows = this.db
+      .prepare('SELECT * FROM allowlist_rules WHERE enabled = 1 AND source = ?')
+      .all(candidate.source) as Array<Record<string, unknown>>;
+
+    for (const row of rows) {
+      const rule = this.mapAllowlistRule(row);
+      if (rule.expiresAt && rule.expiresAt < nowIso) continue;
+      const needle = rule.pattern.trim().toLowerCase();
+      if (!needle) continue;
+
+      let matched = false;
+      if (rule.matchField === 'ruleId') {
+        matched = (candidate.ruleId ?? '').trim().toLowerCase() === needle;
+      } else if (rule.matchField === 'key') {
+        matched = (candidate.key ?? '').trim().toLowerCase() === needle;
+      } else if (rule.matchField === 'title') {
+        matched = candidate.title.toLowerCase().includes(needle);
+      } else if (rule.matchField === 'summary_contains') {
+        matched = candidate.summary.toLowerCase().includes(needle);
+      }
+
+      if (matched) {
+        this.db
+          .prepare('UPDATE allowlist_rules SET hit_count = hit_count + 1, last_hit_at = ? WHERE id = ?')
+          .run(nowIso, rule.id);
+        return { ...rule, hitCount: rule.hitCount + 1, lastHitAt: nowIso };
+      }
+    }
+    return null;
+  }
+
+  private mapAllowlistRule(row: Record<string, unknown>): AllowlistRule {
+    return {
+      id: String(row.id),
+      source: row.source as AlertSource,
+      matchField: row.match_field as AllowlistMatchField,
+      pattern: String(row.pattern),
+      reason: String(row.reason),
+      createdAt: String(row.created_at),
+      expiresAt: row.expires_at ? String(row.expires_at) : null,
+      enabled: Number(row.enabled) === 1,
+      hitCount: Number(row.hit_count ?? 0),
+      lastHitAt: row.last_hit_at ? String(row.last_hit_at) : null,
+    };
   }
 
   public getAlertCounts(): { open: number; openHigh: number } {

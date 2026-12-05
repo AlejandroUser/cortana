@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
-import { apiGet, apiPost } from './api';
+import { apiDelete, apiGet, apiGetText, apiPost } from './api';
 
 type Tab = 'alerts' | 'posture' | 'mail' | 'radar' | 'detection';
 
@@ -188,6 +188,31 @@ interface AiExplainView {
   recommendedSteps?: string[];
 }
 
+interface PlaybookView {
+  id: string;
+  title: string;
+  severityGuidance: string;
+  mitreTags: string[];
+  whyItMatters: string;
+  verificationSteps: string[];
+  containmentSteps: string[];
+  closureCriteria: string;
+  allowlistAllowed: boolean;
+}
+
+interface AllowlistRuleView {
+  id: string;
+  source: 'sigma_events' | 'drift' | 'defender_health';
+  matchField: 'ruleId' | 'title' | 'summary_contains' | 'key';
+  pattern: string;
+  reason: string;
+  createdAt: string;
+  expiresAt: string | null;
+  enabled: boolean;
+  hitCount: number;
+  lastHitAt: string | null;
+}
+
 const fmtBool = (v: boolean | null | undefined) => (v === true ? 'Activo' : v === false ? 'Inactivo' : 'Desconocido');
 
 function downloadTextFile(filename: string, content: string, mime: string) {
@@ -216,6 +241,16 @@ export function App() {
   const [watchdog, setWatchdog] = useState<WatchdogView | null>(null);
   const [sweeping, setSweeping] = useState(false);
   const [alertsError, setAlertsError] = useState('');
+  const [activePlaybook, setActivePlaybook] = useState<{ alertId: string; playbook: PlaybookView } | null>(null);
+  const [allowlist, setAllowlist] = useState<AllowlistRuleView[]>([]);
+  const [allowDraft, setAllowDraft] = useState<{
+    source: 'sigma_events' | 'drift' | 'defender_health';
+    matchField: 'ruleId' | 'title' | 'summary_contains' | 'key';
+    pattern: string;
+    reason: string;
+    expiresDays: number;
+  } | null>(null);
+  const [confirmBulkAck, setConfirmBulkAck] = useState(false);
   const [status, setStatus] = useState<DefenderStatus | null>(null);
   const [posture, setPosture] = useState<EndpointPosture | null>(null);
   const [scanMsg, setScanMsg] = useState<string>('');
@@ -318,12 +353,14 @@ export function App() {
     setAlertsError('');
     try {
       const query = alertFilter === 'all' ? '' : `?status=${alertFilter}`;
-      const [al, wd] = await Promise.all([
+      const [al, wd, aw] = await Promise.all([
         apiGet<{ items: AlertItemView[] }>(`/api/alerts${query}`),
         apiGet<WatchdogView>('/api/watchdog/status'),
+        apiGet<{ items: AllowlistRuleView[] }>('/api/allowlist').catch(() => ({ items: [] })),
       ]);
       setAlerts(al.items);
       setWatchdog(wd);
+      setAllowlist(aw.items);
     } catch (e) {
       setAlertsError(e instanceof Error ? e.message : 'No se pudieron cargar las alertas.');
     }
@@ -369,6 +406,71 @@ export function App() {
       await loadAlerts();
     } catch (e) {
       setAlertsError(e instanceof Error ? e.message : 'Error actualizando alerta.');
+    }
+  };
+
+  const handleBulkAck = async () => {
+    setAlertsError('');
+    try {
+      const ids = alerts.filter((a) => a.status === 'open').map((a) => a.id);
+      await apiPost('/api/alerts/bulk-ack', { confirmed: true, ids });
+      setConfirmBulkAck(false);
+      await loadAlerts();
+    } catch (e) {
+      setAlertsError(e instanceof Error ? e.message : 'Error reconociendo alertas en lote.');
+    }
+  };
+
+  const handleOpenPlaybook = async (alertId: string) => {
+    setAlertsError('');
+    try {
+      const res = await apiGet<{ alertId: string; playbook: PlaybookView }>(`/api/alerts/${alertId}/playbook`);
+      setActivePlaybook(res);
+    } catch (e) {
+      setAlertsError(e instanceof Error ? e.message : 'No se pudo cargar el Playbook.');
+    }
+  };
+
+  const handleExportAlert = async (alertId: string, format: 'md' | 'json') => {
+    setAlertsError('');
+    try {
+      const text = await apiGetText(`/api/alerts/${alertId}/export?format=${format}`);
+      downloadTextFile(
+        `cortana-incident-${alertId.slice(0, 8)}.${format}`,
+        text,
+        format === 'md' ? 'text/markdown; charset=utf-8' : 'application/json; charset=utf-8',
+      );
+    } catch (e) {
+      setAlertsError(e instanceof Error ? e.message : 'No se pudo exportar el paquete forense.');
+    }
+  };
+
+  const handleCreateAllowlist = async () => {
+    if (!allowDraft) return;
+    setAlertsError('');
+    try {
+      await apiPost('/api/allowlist', {
+        confirmed: true,
+        source: allowDraft.source,
+        matchField: allowDraft.matchField,
+        pattern: allowDraft.pattern,
+        reason: allowDraft.reason,
+        expiresDays: allowDraft.expiresDays,
+      });
+      setAllowDraft(null);
+      await loadAlerts();
+    } catch (e) {
+      setAlertsError(e instanceof Error ? e.message : 'No se pudo crear la regla Allowlist.');
+    }
+  };
+
+  const handleDeleteAllowlist = async (id: string) => {
+    setAlertsError('');
+    try {
+      await apiDelete(`/api/allowlist/${id}?confirmed=true`);
+      await loadAlerts();
+    } catch (e) {
+      setAlertsError(e instanceof Error ? e.message : 'No se pudo revocar la regla Allowlist.');
     }
   };
 
@@ -558,7 +660,7 @@ export function App() {
     <div className="soc-shell">
       <header className="soc-header">
         <div>
-          <span className="soc-badge">ZERO-TRUST LOCAL · v2.0</span>
+          <span className="soc-badge">ZERO-TRUST LOCAL · v2.1</span>
           <h1>Cortana Defender · SOC</h1>
         </div>
         <nav className="soc-nav" aria-label="Secciones SOC">
@@ -599,6 +701,21 @@ export function App() {
                 <button className="btn-secondary" onClick={() => void handleToggleWatchdog()}>
                   {watchdog?.paused ? 'Reanudar' : 'Pausar'}
                 </button>
+                {alerts.some((a) => a.status === 'open') && !confirmBulkAck && (
+                  <button className="btn-secondary" onClick={() => setConfirmBulkAck(true)}>
+                    Reconocer abiertas
+                  </button>
+                )}
+                {confirmBulkAck && (
+                  <>
+                    <button className="btn-primary" onClick={() => void handleBulkAck()}>
+                      Confirmar Ack en lote
+                    </button>
+                    <button className="btn-secondary" onClick={() => setConfirmBulkAck(false)}>
+                      Cancelar
+                    </button>
+                  </>
+                )}
               </div>
             </div>
             <div className="soc-nav">
@@ -623,6 +740,76 @@ export function App() {
                   </ul>
                 )}
                 <div className="muted">{aiExplain.disclaimer}</div>
+              </div>
+            )}
+            {activePlaybook && (
+              <div className="pre-box" style={{ marginTop: 10 }}>
+                <div className="card-head">
+                  <strong>{activePlaybook.playbook.title}</strong>
+                  <button className="btn-secondary" onClick={() => setActivePlaybook(null)}>
+                    Cerrar Playbook
+                  </button>
+                </div>
+                <p>{activePlaybook.playbook.severityGuidance}</p>
+                <p className="muted">{activePlaybook.playbook.whyItMatters}</p>
+                <strong>Verificación (solo lectura):</strong>
+                <ul>
+                  {activePlaybook.playbook.verificationSteps.map((s, i) => (
+                    <li key={i} className="mono">{s}</li>
+                  ))}
+                </ul>
+                <strong>Contención segura:</strong>
+                <ul>
+                  {activePlaybook.playbook.containmentSteps.map((s, i) => (
+                    <li key={i}>{s}</li>
+                  ))}
+                </ul>
+                <p className="muted">Criterio de cierre: {activePlaybook.playbook.closureCriteria}</p>
+              </div>
+            )}
+            {allowDraft && (
+              <div className="pre-box" style={{ marginTop: 10 }}>
+                <strong>Nueva Regla Allowlist Auditable (sin regex · con registro en audit_log)</strong>
+                <div style={{ display: 'grid', gap: 8, marginTop: 8 }}>
+                  <label>
+                    Patrón literal ({allowDraft.source} · {allowDraft.matchField}):
+                    <input
+                      type="text"
+                      value={allowDraft.pattern}
+                      onChange={(e) => setAllowDraft({ ...allowDraft, pattern: e.target.value })}
+                      style={{ width: '100%', marginTop: 4 }}
+                    />
+                  </label>
+                  <label>
+                    Motivo auditable (obligatorio, ≥5 caracteres):
+                    <input
+                      type="text"
+                      placeholder="Ej. Script legítimo de integración del terminal Warp"
+                      value={allowDraft.reason}
+                      onChange={(e) => setAllowDraft({ ...allowDraft, reason: e.target.value })}
+                      style={{ width: '100%', marginTop: 4 }}
+                    />
+                  </label>
+                  <label>
+                    Expiración (días, 1-365):
+                    <input
+                      type="number"
+                      min={1}
+                      max={365}
+                      value={allowDraft.expiresDays}
+                      onChange={(e) => setAllowDraft({ ...allowDraft, expiresDays: Number(e.target.value) || 90 })}
+                      style={{ width: 100, marginLeft: 8 }}
+                    />
+                  </label>
+                  <div className="soc-nav">
+                    <button className="btn-primary" onClick={() => void handleCreateAllowlist()}>
+                      Confirmar y Guardar Allowlist
+                    </button>
+                    <button className="btn-secondary" onClick={() => setAllowDraft(null)}>
+                      Cancelar
+                    </button>
+                  </div>
+                </div>
               </div>
             )}
             <div className="scroll-list" style={{ marginTop: 12 }}>
@@ -650,6 +837,31 @@ export function App() {
                             </button>
                           </>
                         )}
+                        <button className="btn-secondary" onClick={() => void handleOpenPlaybook(al.id)}>
+                          Playbook
+                        </button>
+                        <button className="btn-secondary" onClick={() => void handleExportAlert(al.id, 'md')}>
+                          Exportar .md
+                        </button>
+                        <button className="btn-secondary" onClick={() => void handleExportAlert(al.id, 'json')}>
+                          Exportar .json
+                        </button>
+                        {al.source !== 'defender_health' && (
+                          <button
+                            className="btn-secondary"
+                            onClick={() =>
+                              setAllowDraft({
+                                source: al.source as 'sigma_events' | 'drift' | 'defender_health',
+                                matchField: 'summary_contains',
+                                pattern: al.summary.slice(0, 60).trim(),
+                                reason: '',
+                                expiresDays: 90,
+                              })
+                            }
+                          >
+                            Crear Allowlist
+                          </button>
+                        )}
                         <button
                           className="btn-secondary"
                           disabled={aiLoading}
@@ -669,6 +881,29 @@ export function App() {
                 ))
               )}
             </div>
+            {allowlist.length > 0 && (
+              <div style={{ marginTop: 16 }}>
+                <h3>Reglas de Allowlist Activas ({allowlist.length})</h3>
+                <div className="scroll-list">
+                  {allowlist.map((r) => (
+                    <div key={r.id} className="list-row">
+                      <span className="pill">{r.source}</span>
+                      <div style={{ flex: 1 }}>
+                        <div className="mono">
+                          <strong>{r.matchField}</strong>: {r.pattern}
+                        </div>
+                        <div className="muted">
+                          Motivo: {r.reason} · Impactos: {r.hitCount} · Expira: {r.expiresAt ? r.expiresAt.slice(0, 10) : 'nunca'}
+                        </div>
+                      </div>
+                      <button className="btn-secondary" onClick={() => void handleDeleteAllowlist(r.id)}>
+                        Revocar
+                      </button>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
           </section>
         )}
 

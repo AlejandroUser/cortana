@@ -8,6 +8,16 @@ function fp(parts: string[]): string {
   return createHash('sha256').update(parts.join('|')).digest('hex').slice(0, 32);
 }
 
+function normalizeSigmaSignature(excerpt: string): string {
+  return excerpt
+    .toLowerCase()
+    .replace(/\b\d{4}-\d{2}-\d{2}[t ]\d{2}:\d{2}:\d{2}[^\s]*/g, '<ts>')
+    .replace(/\b\d+\b/g, '<n>')
+    .replace(/\s+/g, ' ')
+    .trim()
+    .slice(0, 120);
+}
+
 export interface WatchdogOptions {
   db: DefenderDatabase;
   telemetry: TelemetryService;
@@ -26,8 +36,9 @@ export function createWatchdog(options: WatchdogOptions) {
   let lastRunAt: string | null = null;
   let lastResult: WatchdogStatus['lastResult'] = 'never';
   let lastError: string | null = null;
+  let suppressedLastSweep = 0;
 
-  async function runSweep(): Promise<{ newAlerts: number; totalAlerts: number; status: WatchdogStatus }> {
+  async function runSweep(): Promise<{ newAlerts: number; totalAlerts: number; suppressed: number; status: WatchdogStatus }> {
     if (running) {
       throw Object.assign(new Error('Watchdog ya está ejecutando un barrido.'), { status: 409 });
     }
@@ -35,13 +46,14 @@ export function createWatchdog(options: WatchdogOptions) {
       lastRunAt = new Date().toISOString();
       lastResult = 'unknown';
       lastError = 'Telemetría Windows no disponible en esta plataforma.';
-      return { newAlerts: 0, totalAlerts: 0, status: getStatus() };
+      return { newAlerts: 0, totalAlerts: 0, suppressed: 0, status: getStatus() };
     }
 
     running = true;
     const seenAt = new Date().toISOString();
     let newAlerts = 0;
     let totalAlerts = 0;
+    let suppressed = 0;
     let hadError = false;
     const errors: string[] = [];
 
@@ -50,14 +62,30 @@ export function createWatchdog(options: WatchdogOptions) {
       try {
         const hunt = await runEventHunt();
         for (const al of hunt.alerts) {
+          const summary = al.excerpt || `${al.channel} · Event ${al.eventId ?? 'n/a'} · Record #${al.recordId ?? 'n/a'}`;
+          const suppressedBy = db.matchAllowlistRule({
+            source: 'sigma_events',
+            title: al.title,
+            summary,
+            ruleId: al.ruleId,
+            kind: al.kind,
+          });
+          if (suppressedBy) {
+            suppressed++;
+            continue;
+          }
           totalAlerts++;
+          const dedupKey =
+            al.kind === 'anti_forensics_log_reset'
+              ? ['sigma_events', al.channel, al.ruleId, 'reset']
+              : ['sigma_events', al.channel, al.ruleId, String(al.eventId ?? 'na'), normalizeSigmaSignature(al.excerpt || al.title)];
           const res = db.upsertAlert({
             id: randomUUID(),
-            fingerprint: fp(['sigma_events', al.channel, al.ruleId, String(al.recordId ?? 'reset')]),
+            fingerprint: fp(dedupKey),
             severity: al.severity,
             source: 'sigma_events',
             title: al.title,
-            summary: al.excerpt || `${al.channel} · Event ${al.eventId ?? 'n/a'} · Record #${al.recordId ?? 'n/a'}`,
+            summary,
             provenance: {
               kind: al.kind,
               channel: al.channel,
@@ -121,13 +149,25 @@ export function createWatchdog(options: WatchdogOptions) {
           }
           for (const f of drift.findings) {
             if (f.severity !== 'critical' && f.severity !== 'high') continue;
+            const title = `Drift ${f.severity.toUpperCase()} en ${f.section}: ${f.kind}`;
+            const suppressedBy = db.matchAllowlistRule({
+              source: 'drift',
+              title,
+              summary: f.summary,
+              kind: f.kind,
+              key: f.key,
+            });
+            if (suppressedBy) {
+              suppressed++;
+              continue;
+            }
             totalAlerts++;
             const res = db.upsertAlert({
               id: randomUUID(),
               fingerprint: fp(['drift', f.section, f.kind, f.key]),
               severity: f.severity,
               source: 'drift',
-              title: `Drift ${f.severity.toUpperCase()} en ${f.section}: ${f.kind}`,
+              title,
               summary: f.summary,
               provenance: { section: f.section, kind: f.kind, key: f.key, driftSha256: drift.driftSha256 },
               seenAt,
@@ -143,13 +183,14 @@ export function createWatchdog(options: WatchdogOptions) {
       lastRunAt = seenAt;
       lastResult = hadError ? 'degraded' : 'ok';
       lastError = errors.length ? errors.join(' | ').slice(0, 300) : null;
+      suppressedLastSweep = suppressed;
       db.recordAudit(
         'system',
         'watchdog.sweep',
         hadError ? 'error' : 'ok',
-        `new=${newAlerts} total=${totalAlerts} result=${lastResult}`,
+        `new=${newAlerts} total=${totalAlerts} suppressed=${suppressed} result=${lastResult}`,
       );
-      return { newAlerts, totalAlerts, status: getStatus() };
+      return { newAlerts, totalAlerts, suppressed, status: getStatus() };
     } finally {
       running = false;
     }
@@ -192,6 +233,7 @@ export function createWatchdog(options: WatchdogOptions) {
       lastError,
       openAlerts: counts.open,
       openHighAlerts: counts.openHigh,
+      suppressedLastSweep,
     };
   }
 

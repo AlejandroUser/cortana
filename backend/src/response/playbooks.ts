@@ -1,0 +1,186 @@
+import type { AlertRecord, PlaybookDefinition } from '../contracts/types.js';
+import { isNonSuppressibleAlert } from '../storage/db.js';
+
+export function resolvePlaybookForAlert(alert: AlertRecord): PlaybookDefinition {
+  const prov = alert.provenance ?? {};
+  const ruleId = typeof prov.ruleId === 'string' ? prov.ruleId : null;
+  const kind = typeof prov.kind === 'string' ? prov.kind : null;
+  const section = typeof prov.section === 'string' ? prov.section : null;
+  const allowlistAllowed = !isNonSuppressibleAlert({
+    source: alert.source,
+    ruleId,
+    kind,
+    title: alert.title,
+  });
+
+  if (alert.source === 'defender_health' || ruleId === '7a4c1e10-9a11-4f4e-9b11-156200100002') {
+    return {
+      id: 'pb-defender-disabled',
+      title: 'Playbook: Protección Microsoft Defender Desactivada',
+      severityGuidance: 'CRÍTICO — Verificar inmediatamente; nunca silenciar sin causa administrativa confirmada.',
+      mitreTags: ['attack.defense_evasion', 'attack.t1562.001'],
+      whyItMatters:
+        'Desactivar la protección en tiempo real (Event ID 5001) es una de las primeras acciones de ransomware e infostealers para evitar la cuarentena.',
+      verificationSteps: [
+        'Ejecuta en PowerShell (solo lectura): Get-MpComputerStatus | Select-Object RealTimeProtectionEnabled, AntivirusEnabled, TamperProtectionSource',
+        'Comprueba si instalaste otro antivirus o desactivaste Defender manualmente en los últimos minutos.',
+        'Revisa en Postura PC si aparecieron nuevas entradas de persistencia o puertos expuestos.',
+      ],
+      containmentSteps: [
+        'Si NO fue intencional: reactiva la Protección en Tiempo Real en Seguridad de Windows y activa Protección contra alteraciones (Tamper Protection).',
+        'Lanza un Escaneo Rápido desde la pestaña Salud Defender (con confirmación explícita).',
+        'Si Defender no permite reactivarse, desconecta la red y ejecuta Windows Defender Offline Scan.',
+      ],
+      closureCriteria: 'Confirmar RealTimeProtectionEnabled = True y cero detecciones pendientes antes de marcar Ack.',
+      allowlistAllowed: false,
+    };
+  }
+
+  if (kind === 'anti_forensics_log_reset' || ruleId === '7a4c1e10-9a11-4f4e-9b11-107000100004') {
+    return {
+      id: 'pb-eventlog-cleared',
+      title: 'Playbook: Borrado de Event Log (Anti-Forense)',
+      severityGuidance: 'CRÍTICO — Señal fuerte de ocultamiento de huellas; no suprimible.',
+      mitreTags: ['attack.defense_evasion', 'attack.t1070.001'],
+      whyItMatters:
+        'Un atacante limpia los registros System (104) o Security (1102) para borrar evidencia de ejecución, escalada o persistencia.',
+      verificationSteps: [
+        'Verifica si ejecutaste herramientas de limpieza de sistema o reinstalación de Windows.',
+        'Ejecuta en PowerShell (solo lectura): Get-WinEvent -FilterHashtable @{LogName="System"; Id=104} -MaxEvents 5 | Format-List TimeCreated, Message',
+        'Revisa la pestaña Postura PC -> Drift para detectar tareas programadas o entradas HKCU_Run recién creadas.',
+      ],
+      containmentSteps: [
+        'Exporta este Paquete Forense antes de reiniciar el equipo.',
+        'Lanza un Escaneo Rápido de Defender y revisa los procesos activos en Administrador de Tareas.',
+        'Si sospechas intrusión real, cambia contraseñas críticas desde otro dispositivo limpio.',
+      ],
+      closureCriteria: 'Confirmar causa administrativa legítima o completar contención y auditoría de persistencia.',
+      allowlistAllowed: false,
+    };
+  }
+
+  if (ruleId === '7a4c1e10-9a11-4f4e-9b11-156200100005') {
+    return {
+      id: 'pb-defender-exclusion',
+      title: 'Playbook: Exclusión o Configuración Sensible de Defender Alterada (5007)',
+      severityGuidance: 'ALTO — Revisar qué ruta o proceso fue excluido de Defender.',
+      mitreTags: ['attack.defense_evasion', 'attack.t1562.001'],
+      whyItMatters:
+        'Agregar carpetas como C:\\Users\\Public o \\Temp\\ a las exclusiones de Defender permite a un atacante ejecutar binarios maliciosos sin ser bloqueado.',
+      verificationSteps: [
+        'Ejecuta en PowerShell (solo lectura): Get-MpPreference | Select-Object ExclusionPath, ExclusionProcess, ExclusionExtension',
+        'Valida que cada exclusión corresponda a una herramienta tuya conocida (por ejemplo, carpetas de compilación).',
+      ],
+      containmentSteps: [
+        'Elimina cualquier exclusión desconocida desde Seguridad de Windows -> Exclusiones.',
+        'Analiza los archivos dentro de la ruta excluida con YARA-X o Microsoft Defender.',
+      ],
+      closureCriteria: 'Todas las exclusiones validadas o eliminadas.',
+      allowlistAllowed,
+    };
+  }
+
+  if (ruleId === '7a4c1e10-9a11-4f4e-9b11-105900100001') {
+    return {
+      id: 'pb-powershell-scriptblock',
+      title: 'Playbook: PowerShell Ofuscado o Descarga en Memoria (4104)',
+      severityGuidance: 'ALTO — Inspeccionar el bloque de script y su proceso padre.',
+      mitreTags: ['attack.execution', 'attack.t1059.001'],
+      whyItMatters:
+        'Patrones como -EncodedCommand, FromBase64String o DownloadString son típicos de malware fileless, aunque también pueden aparecer en integraciones de terminales/IDEs (ej. Warp, VS Code, Scoop).',
+      verificationSteps: [
+        'Revisa el extracto en el resumen de la alerta: ¿corresponde a un terminal, IDE o script tuyo (ej. Warp, npm, winget)?',
+        'Si tienes dudas, pulsa "Explicar IA Local" para traducir el patrón técnico a lenguaje claro.',
+        'Verifica procesos PowerShell activos: Get-CimInstance Win32_Process -Filter "Name=\'powershell.exe\' OR Name=\'pwsh.exe\'" | Select-Object ProcessId, CommandLine',
+      ],
+      containmentSteps: [
+        'Si es un script desconocido que descarga código externo: cierra la sesión PowerShell, revisa Postura PC (persistencia) y ejecuta un Escaneo Rápido de Defender.',
+        'Si confirmas que es una herramienta legítima instalada por ti: crea una regla de Allowlist específica por patrón literal con motivo documentado.',
+      ],
+      closureCriteria: 'Script identificado como legítimo (Ack / Allowlist específica) o proceso malicioso contenido y escaneado.',
+      allowlistAllowed,
+    };
+  }
+
+  if (ruleId === '7a4c1e10-9a11-4f4e-9b11-105300500003') {
+    return {
+      id: 'pb-scheduled-task',
+      title: 'Playbook: Tarea Programada Sospechosa (Event ID 106)',
+      severityGuidance: 'ALTO — Confirmar origen y binario ejecutado por la tarea.',
+      mitreTags: ['attack.persistence', 'attack.t1053.005'],
+      whyItMatters:
+        'Las tareas programadas apuntando a \\AppData\\, \\Temp\\ o PowerShell son un mecanismo clásico de persistencia tras reinicio.',
+      verificationSteps: [
+        'Lista detalles de la tarea (solo lectura): Get-ScheduledTask | Where-Object { $_.State -ne "Disabled" } | Select-Object TaskName, TaskPath',
+        'Inspecciona el binario destino y comprueba su firma digital: Get-AuthenticodeSignature "<ruta>"',
+      ],
+      containmentSteps: [
+        'Si no reconoces el software, deshabilita la tarea en el Programador de Tareas de Windows.',
+        'Analiza el ejecutable o script con YARA-X y Defender antes de eliminarlo.',
+      ],
+      closureCriteria: 'Tarea verificada como legítima o deshabilitada y artefacto analizado.',
+      allowlistAllowed,
+    };
+  }
+
+  if (alert.source === 'drift') {
+    if (kind === 'baseline_tampered') {
+      return {
+        id: 'pb-baseline-tampered',
+        title: 'Playbook: Integridad de Línea Base Comprometida',
+        severityGuidance: 'CRÍTICO — Posible alteración local de la base de datos SQLite; no suprimible.',
+        mitreTags: ['attack.defense_evasion'],
+        whyItMatters:
+          'El hash SHA-256 almacenado de tu línea base no coincide con su snapshot JSON, lo que indica corrupción o manipulación directa del archivo SQLite.',
+        verificationSteps: [
+          'Revisa la fecha de modificación de data/cortana-defender.sqlite y las últimas entradas de Auditoría.',
+          'Inspecciona Postura PC manualmente (puertos expuestos, tareas y entradas Run).',
+        ],
+        containmentSteps: [
+          'Una vez verificada la postura limpia del equipo, captura una nueva Línea Base firmada desde Postura PC.',
+        ],
+        closureCriteria: 'Postura verificada y nueva línea base íntegra generada.',
+        allowlistAllowed: false,
+      };
+    }
+
+    return {
+      id: 'pb-posture-drift',
+      title: `Playbook: Desviación de Postura (${section ?? 'host'})`,
+      severityGuidance: 'ALTO/CRÍTICO — Validar el cambio frente a tu línea base firmada.',
+      mitreTags: section === 'persistence' ? ['attack.persistence', 'attack.t1547.001'] : ['attack.discovery'],
+      whyItMatters:
+        section === 'ports'
+          ? 'Un servicio pasó de loopback (127.0.0.1) a quedar expuesto en 0.0.0.0 o red local, ampliando tu superficie de ataque.'
+          : 'Apareció una entrada nueva en persistencia o cambió un control de seguridad respecto a tu línea base.',
+      verificationSteps: [
+        'Revisa la clave exacta del cambio en el resumen y compárala con software que hayas instalado hoy.',
+        'Si es un puerto expuesto, verifica qué proceso escucha con: Get-NetTCPConnection -State Listen | Select-Object LocalAddress, LocalPort, OwningProcess',
+      ],
+      containmentSteps: [
+        'Si es un servicio de desarrollo que no necesita red externa, configúralo para escuchar solo en 127.0.0.1.',
+        'Si el cambio es legítimo y permanente, actualiza tu Línea Base en Postura PC o crea una regla Allowlist por clave exacta.',
+      ],
+      closureCriteria: 'Cambio revertido, línea base actualizada o Allowlist justificada.',
+      allowlistAllowed,
+    };
+  }
+
+  return {
+    id: 'pb-generic-alert',
+    title: 'Playbook: Investigación General de Alerta SOC',
+    severityGuidance: 'Revisar evidencia, contexto y provenance antes de cerrar.',
+    mitreTags: [],
+    whyItMatters: 'Toda alerta registrada en el Alert Inbox proviene de un motor determinista (pySigma, Drift o Defender).',
+    verificationSteps: [
+      'Inspecciona el resumen, número de ocurrencias y metadatos de origen.',
+      'Opcionalmente solicita "Explicar IA Local" para resumir el hallazgo.',
+    ],
+    containmentSteps: [
+      'Exporta el Paquete Forense si necesitas conservar evidencia.',
+      'Marca Ack una vez verificada o crea una Allowlist específica si es ruido legítimo repetitivo.',
+    ],
+    closureCriteria: 'Hallazgo verificado y documentado.',
+    allowlistAllowed,
+  };
+}

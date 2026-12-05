@@ -274,6 +274,48 @@ export interface WatchdogStatus {
   lastError: string | null;
   openAlerts: number;
   openHighAlerts: number;
+  suppressedLastSweep?: number;
+}
+
+export type AllowlistMatchField = 'ruleId' | 'title' | 'summary_contains' | 'key';
+
+export interface AllowlistRule {
+  id: string;
+  source: AlertSource;
+  matchField: AllowlistMatchField;
+  pattern: string;
+  reason: string;
+  createdAt: string;
+  expiresAt: string | null;
+  enabled: boolean;
+  hitCount: number;
+  lastHitAt: string | null;
+}
+
+export interface PlaybookDefinition {
+  id: string;
+  title: string;
+  severityGuidance: string;
+  mitreTags: string[];
+  whyItMatters: string;
+  verificationSteps: string[];
+  containmentSteps: string[];
+  closureCriteria: string;
+  allowlistAllowed: boolean;
+}
+
+export interface ForensicIncidentBundle {
+  schemaVersion: '2.1';
+  exportedAt: string;
+  application: 'cortana-defender';
+  alert: AlertRecord;
+  playbook: PlaybookDefinition;
+  hostSummary: {
+    openAlerts: number;
+    openHighAlerts: number;
+    activeBaselineId: string | null;
+    activeBaselineAt: string | null;
+  };
 }
 
 export interface MailFinding {

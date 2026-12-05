@@ -691,7 +691,7 @@ test('Watchdog & Alert Inbox v2.0: deduplica alertas por fingerprint, soporta ac
     assert.equal(listData.items[0]?.occurrences, 2);
 
     const health1 = (await (await makeReq(app, '/api/health')).json()) as { version: string; openHighAlerts: number };
-    assert.equal(health1.version, '2.0.1');
+    assert.equal(health1.version, '2.1.0');
     assert.equal(health1.openHighAlerts, 1);
 
     // Ack reduce openHighAlerts a 0
@@ -741,6 +741,156 @@ test('Hardening v2.0.1: bloquea IPv6 no-canónico/hex, .ts.net, puerto Host ajen
     // Trigger SQLite append-only en audit_log impide DELETE/UPDATE
     db.recordAudit('local', 'test.immutable', 'ok', 'row1');
     assert.throws(() => db.db.exec('DELETE FROM audit_log'), /append-only/);
+  } finally {
+    close();
+  }
+});
+
+test('Respuesta Guiada, Allowlist Auditable & Exportación Forense v2.1', async () => {
+  let recCounter = 100;
+  const { app, token, close } = createDefenderApp({
+    projectRoot,
+    dbPath: ':memory:',
+    telemetry: {
+      readStatus: async () => ({
+        checkedAt: new Date().toISOString(),
+        defender: { service: true, realtime: true, signaturesAt: new Date().toISOString() },
+        firewall: [],
+        physical: { encryption: 'enabled', tpm: { present: true, ready: true }, secureBoot: true },
+        windows: { release: '26H2', build: '26300', revision: 0 },
+        detections: 0,
+        scanEvents: [],
+        threatEvents: [],
+        warnings: [],
+      }),
+      readPosture: async () => ({
+        checkedAt: new Date().toISOString(),
+        softwareCount: 0,
+        software: [],
+        listeningPorts: [],
+        persistence: [],
+        sectionsStatus: { software: 'ok', ports: 'ok', persistence: 'ok' },
+        warnings: [],
+      }),
+      startQuickScan: async () => ({ requested: Date.now(), state: 'solicitado', baseline: 0 }),
+      getScanState: async () => null,
+    },
+    collectEventsOverride: async () => ({
+      collectedAt: new Date().toISOString(),
+      channels: [
+        {
+          channel: 'Microsoft-Windows-PowerShell/Operational',
+          status: 'ok',
+          reason: null,
+          maxRecordId: ++recCounter,
+          events: [
+            {
+              channel: 'Microsoft-Windows-PowerShell/Operational',
+              eventId: 4104,
+              recordId: recCounter,
+              at: new Date().toISOString(),
+              message: 'Warp-Clean-CompletedThread Invoke-WebRequest https://198.51.100.10/test',
+            },
+          ],
+        },
+      ],
+    }),
+  });
+  try {
+    // 1. Primer barrido genera 1 alerta PowerShell
+    const s1 = await makeReq(app, '/api/watchdog/run-now', {
+      method: 'POST',
+      headers: { 'x-cortana-token': token, 'content-type': 'application/json' },
+      body: '{}',
+    });
+    assert.equal(s1.status, 200);
+    const list1 = (await (await makeReq(app, '/api/alerts?status=open', { headers: { 'x-cortana-token': token } })).json()) as {
+      items: Array<{ id: string }>;
+    };
+    assert.equal(list1.items.length, 1);
+    const alertId = list1.items[0]!.id;
+
+    // 2. Playbook determinista + Exportación forense Markdown con defanging
+    const pbRes = await makeReq(app, `/api/alerts/${alertId}/playbook`, { headers: { 'x-cortana-token': token } });
+    assert.equal(pbRes.status, 200);
+    const pb = (await pbRes.json()) as { playbook: { id: string; verificationSteps: string[]; allowlistAllowed: boolean } };
+    assert.equal(pb.playbook.id, 'pb-powershell-scriptblock');
+    assert.equal(pb.playbook.allowlistAllowed, true);
+    assert.ok(pb.playbook.verificationSteps.length >= 2);
+
+    const mdRes = await makeReq(app, `/api/alerts/${alertId}/export?format=md`, { headers: { 'x-cortana-token': token } });
+    assert.equal(mdRes.status, 200);
+    const mdText = await mdRes.text();
+    assert.match(mdText, /Paquete Forense de Incidente/);
+    assert.match(mdText, /hxxps:\/\//);
+    assert.doesNotMatch(mdText, /https:\/\/198\.51\.100\.10/);
+
+    // 3. Guardas de Allowlist: exige confirmed:true y bloquea defender_health / 5001
+    const noConfirm = await makeReq(app, '/api/allowlist', {
+      method: 'POST',
+      headers: { 'x-cortana-token': token, 'content-type': 'application/json' },
+      body: JSON.stringify({ source: 'sigma_events', matchField: 'summary_contains', pattern: 'Warp-Clean', reason: 'Terminal Warp' }),
+    });
+    assert.equal(noConfirm.status, 400);
+
+    const blockedGuard = await makeReq(app, '/api/allowlist', {
+      method: 'POST',
+      headers: { 'x-cortana-token': token, 'content-type': 'application/json' },
+      body: JSON.stringify({
+        confirmed: true,
+        source: 'defender_health',
+        matchField: 'title',
+        pattern: 'Defender',
+        reason: 'Intento indebido',
+      }),
+    });
+    assert.equal(blockedGuard.status, 400);
+
+    // 4. Crear Allowlist válida + Bulk Ack + verificar supresión en el siguiente barrido
+    const created = await makeReq(app, '/api/allowlist', {
+      method: 'POST',
+      headers: { 'x-cortana-token': token, 'content-type': 'application/json' },
+      body: JSON.stringify({
+        confirmed: true,
+        source: 'sigma_events',
+        matchField: 'summary_contains',
+        pattern: 'Warp-Clean-CompletedThread',
+        reason: 'Integración legítima del terminal Warp',
+        expiresDays: 90,
+      }),
+    });
+    assert.equal(created.status, 201);
+    const createdRule = (await created.json()) as { rule: { id: string } };
+
+    const bulk = await makeReq(app, '/api/alerts/bulk-ack', {
+      method: 'POST',
+      headers: { 'x-cortana-token': token, 'content-type': 'application/json' },
+      body: JSON.stringify({ confirmed: true, ids: [alertId] }),
+    });
+    assert.equal(bulk.status, 200);
+    assert.equal(((await bulk.json()) as { updatedCount: number }).updatedCount, 1);
+
+    const s2 = await makeReq(app, '/api/watchdog/run-now', {
+      method: 'POST',
+      headers: { 'x-cortana-token': token, 'content-type': 'application/json' },
+      body: '{}',
+    });
+    const d2 = (await s2.json()) as { newAlerts: number; suppressed: number };
+    assert.equal(d2.newAlerts, 0);
+    assert.equal(d2.suppressed, 1);
+
+    // 5. Revocar regla Allowlist exige confirmed=true
+    const delFail = await makeReq(app, `/api/allowlist/${createdRule.rule.id}`, {
+      method: 'DELETE',
+      headers: { 'x-cortana-token': token },
+    });
+    assert.equal(delFail.status, 400);
+
+    const delOk = await makeReq(app, `/api/allowlist/${createdRule.rule.id}?confirmed=true`, {
+      method: 'DELETE',
+      headers: { 'x-cortana-token': token },
+    });
+    assert.equal(delOk.status, 200);
   } finally {
     close();
   }
