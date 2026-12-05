@@ -8,6 +8,14 @@ import type { DefenderDatabase } from '../storage/db.js';
 const MAX_FILE_BYTES = 2 * 1024 * 1024; // 2 MiB — matches YARA-X in-memory limit
 const MAX_FILES_PER_SWEEP = 20;
 const MAX_CANDIDATES_READ = 60;
+const NATIVE_PE_EXTENSIONS = new Set<string>(['.exe', '.dll', '.scr']);
+
+function filterDownloadRules(filename: string, rules: string[]): string[] {
+  const ext = path.extname(filename).toLowerCase();
+  if (!NATIVE_PE_EXTENSIONS.has(ext)) return rules;
+  // Every .exe/.dll/.scr is a PE binary by definition; embedded_pe_header is only anomalous inside non-PE files
+  return rules.filter((r) => r !== 'embedded_pe_header');
+}
 
 function readFileBounded(filePath: string, maxBytes: number): { status: 'ok'; buffer: Buffer } | { status: 'oversized' } | { status: 'error' } {
   let fd: number | null = null;
@@ -201,21 +209,24 @@ export function createDownloadsWatcher(options: DownloadsWatcherOptions) {
         unknown++;
         continue;
       }
-      const rules = res.matches.map((m) => m.rule);
+      const rawRules = res.matches.map((m) => m.rule);
+      const rules = filterDownloadRules(file.name, rawRules);
+      const effectiveStatus: ScannedDownloadRecord['status'] =
+        res.status === 'match' && rules.length === 0 ? 'no_match' : res.status;
       const record: ScannedDownloadRecord = {
         sha256,
         filename: file.name.slice(0, 180),
         sizeBytes: buf.length,
-        status: res.status,
+        status: effectiveStatus,
         rules,
         scannedAt,
       };
 
-      if (res.status === 'match') {
+      if (effectiveStatus === 'match') {
         matches++;
         db.saveScannedDownload(record);
         findings.push(record);
-      } else if (res.status === 'no_match') {
+      } else if (effectiveStatus === 'no_match') {
         db.saveScannedDownload(record);
       } else {
         unknown++;
