@@ -19,21 +19,34 @@ internal static class CortanaDefenderDesktop
     private static bool _exiting;
     private static int _lastHighAlerts = -1;
 
+    private static readonly string TracePath = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "desktop-trace.log");
+
+    private static void Trace(string msg)
+    {
+        try { File.AppendAllText(TracePath, DateTime.Now.ToString("HH:mm:ss.fff ") + msg + Environment.NewLine); }
+        catch { }
+    }
+
     [STAThread]
     private static void Main()
     {
+        try { File.WriteAllText(TracePath, DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss.fff ") + "Main start" + Environment.NewLine); } catch { }
+        AppDomain.CurrentDomain.UnhandledException += (s, e) => Trace("UnhandledException: " + e.ExceptionObject);
+        Application.ThreadException += (s, e) => Trace("ThreadException: " + e.Exception);
         bool first;
         using (var instance = new Mutex(true, @"Local\CortanaDefenderSOCWindow", out first))
         {
+            Trace("Mutex first=" + first);
             if (first) { RunTrayApp(); return; }
             try
             {
                 using (var showEvent = EventWaitHandle.OpenExisting(ShowEventName))
                 {
                     showEvent.Set();
+                    Trace("Signaled existing instance");
                 }
             }
-            catch { }
+            catch (Exception ex) { Trace("Signal error: " + ex.Message); }
         }
     }
 
@@ -245,10 +258,15 @@ internal static class CortanaDefenderDesktop
                     core.PermissionRequested += delegate(object sender, CoreWebView2PermissionRequestedEventArgs e) {
                         e.State = CoreWebView2PermissionState.Deny;
                     };
+                    core.NavigationCompleted += delegate(object sender, CoreWebView2NavigationCompletedEventArgs e) {
+                        Trace("NavigationCompleted ok=" + e.IsSuccess + " err=" + e.WebErrorStatus + " http=" + e.HttpStatusCode);
+                    };
                     core.Navigate(Home.AbsoluteUri);
+                    Trace("Navigate called: " + Home.AbsoluteUri);
                 }
                 catch (Exception error)
                 {
+                    Trace("WebView2 error: " + error.ToString());
                     MessageBox.Show(window, error.Message, window.Text, MessageBoxButtons.OK, MessageBoxIcon.Error);
                     _exiting = true;
                     window.Close();
