@@ -13,6 +13,7 @@ import { createThreatIntelService, type ThreatIntelConfig } from './radar/threat
 import { createSigmaRunner } from './detection/sigma-runner.js';
 import { createYaraRunner } from './detection/yara-runner.js';
 import { createDownloadsWatcher } from './detection/downloads-watcher.js';
+import { createProcessAuditor } from './detection/process-auditor.js';
 import { correlateKillChain } from './detection/killchain-correlator.js';
 import { runPurpleBenchmark } from './detection/benchmark-runner.js';
 import { createEventHunter } from './detection/event-hunter.js';
@@ -26,6 +27,7 @@ import type {
   AllowlistMatchField,
   BaselineSnapshot,
   CollectedChannelResult,
+  ProcessSnapshotItem,
   VerifiedEvidenceBundle,
   YaraScanResult,
 } from './contracts/types.js';
@@ -41,6 +43,7 @@ export interface CreateDefenderAppOptions {
   tiConfigOverride?: ThreatIntelConfig;
   aiConfigOverride?: LocalAiConfig;
   downloadsDirOverride?: string;
+  collectProcessesOverride?: () => Promise<{ checkedAt: string; processes: ProcessSnapshotItem[] }>;
   watchdogIntervalMs?: number;
   expectedPort?: number;
 }
@@ -71,13 +74,19 @@ export function createDefenderApp(options: CreateDefenderAppOptions) {
     scanBuffer: (buf) => yara.scanBuffer(buf),
     downloadsDir: options.downloadsDirOverride,
   });
+  const processAuditor = createProcessAuditor({
+    projectRoot,
+    collectOverride: options.collectProcessesOverride,
+  });
   const isWindows = process.platform === 'win32' || Boolean(options.telemetry) || Boolean(options.collectEventsOverride);
   const enableDownloadsInWatchdog = options.dbPath !== ':memory:' || Boolean(options.downloadsDirOverride);
+  const enableProcessesInWatchdog = options.dbPath !== ':memory:' || Boolean(options.collectProcessesOverride);
   const watchdog = createWatchdog({
     db,
     telemetry,
     runEventHunt: () => eventHunter.hunt(),
     scanDownloads: enableDownloadsInWatchdog ? () => downloadsWatcher.scanDownloads() : undefined,
+    auditProcesses: enableProcessesInWatchdog ? () => processAuditor.audit() : undefined,
     isWindows,
     intervalMs: options.watchdogIntervalMs,
   });
@@ -91,7 +100,7 @@ export function createDefenderApp(options: CreateDefenderAppOptions) {
     const counts = db.getAlertCounts();
     return c.json({
       application: 'cortana-defender',
-      version: '2.5.0',
+      version: '2.6.0',
       mode: 'local-zero-trust',
       windowsTelemetryAvailable: isWindows,
       sigmaEngineAvailable: fs.existsSync(path.join(projectRoot, 'backend', 'src', 'detection', 'python', 'campana_blue.py')),
@@ -527,7 +536,7 @@ export function createDefenderApp(options: CreateDefenderAppOptions) {
     const pattern = typeof body.pattern === 'string' ? body.pattern.trim() : '';
     const reason = typeof body.reason === 'string' ? body.reason.trim() : '';
 
-    if (!['sigma_events', 'drift', 'defender_health', 'downloads_yara'].includes(source)) {
+    if (!['sigma_events', 'drift', 'defender_health', 'downloads_yara', 'process_lolbins', 'killchain'].includes(source)) {
       return c.json({ error: 'Origen de alerta no válido.' }, 400);
     }
     if (!['ruleId', 'title', 'summary_contains', 'key'].includes(matchField)) {
@@ -669,6 +678,57 @@ export function createDefenderApp(options: CreateDefenderAppOptions) {
       evaluatedOpenAlerts: openAlerts.length,
       correlations,
     });
+  });
+
+  // 7e. Read-Only LOLBins Process Auditor (Parent-Child & OriginalFilename — v2.6)
+  api.get('/detection/processes', async (c) => {
+    const report = await processAuditor.audit();
+    return c.json(report);
+  });
+
+  api.post('/detection/processes/audit-now', limitJsonPayload(1024), async (c) => {
+    const report = await processAuditor.audit();
+    let alertsCreated = 0;
+    for (const f of report.findings) {
+      const suppressed = db.matchAllowlistRule({
+        source: 'process_lolbins',
+        title: f.title,
+        summary: f.summary,
+        ruleId: f.ruleId,
+        key: f.executablePath ?? f.name,
+      });
+      if (suppressed) continue;
+      const fp = createHash('sha256')
+        .update(`process_lolbins|${f.ruleId}|${f.name.toLowerCase()}|${f.pid}`)
+        .digest('hex')
+        .slice(0, 32);
+      const up = db.upsertAlert({
+        id: randomUUID(),
+        fingerprint: fp,
+        severity: f.severity,
+        source: 'process_lolbins',
+        title: f.title,
+        summary: f.summary,
+        provenance: {
+          ruleId: f.ruleId,
+          pid: f.pid,
+          name: f.name,
+          parentName: f.parentName,
+          originalFilename: f.originalFilename,
+          executablePath: f.executablePath,
+          mitreTags: f.mitreTags,
+        },
+        seenAt: report.checkedAt,
+      });
+      if (up.isNew) alertsCreated++;
+    }
+    db.recordAudit(
+      'local',
+      'detection.processes_audit',
+      'ok',
+      `total=${report.totalProcesses} findings=${report.findings.length} alerts=${alertsCreated}`,
+    );
+    return c.json({ ...report, alertsCreated });
   });
 
   // 8. Immutable Audit Log

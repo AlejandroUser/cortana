@@ -37,6 +37,10 @@ export function classifyAlertStage(alert: AlertRecord): KillChainStage | null {
     if (ruleId === '7a4c1e10-9a11-4f4e-9b11-105900100001') return 'execution';
   }
 
+  if (alert.source === 'process_lolbins') {
+    return ruleId === 'lolbin-masquerade-original-filename' ? 'defense_evasion' : 'execution';
+  }
+
   return null;
 }
 

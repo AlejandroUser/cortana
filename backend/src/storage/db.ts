@@ -24,6 +24,7 @@ export const NON_SUPPRESSIBLE_RULE_IDS = new Set<string>([
   'anti_forensics_log_reset',
   'event_log_cleared_or_reset',
   'baseline_tampered',
+  'lolbin-masquerade-original-filename',
 ]);
 
 export function isNonSuppressibleAlert(candidate: {

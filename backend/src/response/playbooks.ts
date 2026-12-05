@@ -231,6 +231,34 @@ export function resolvePlaybookForAlert(alert: AlertRecord): PlaybookDefinition 
     };
   }
 
+  if (alert.source === 'process_lolbins') {
+    const exeName = typeof prov.name === 'string' ? prov.name : 'proceso sospechoso';
+    const origName = typeof prov.originalFilename === 'string' ? prov.originalFilename : null;
+    return {
+      id: 'pb-process-lolbins',
+      title: 'Playbook: Proceso LOLBin Anómalo o Binario Renombrado',
+      severityGuidance:
+        ruleId === 'lolbin-masquerade-original-filename'
+          ? 'CRÍTICO — Un binario del sistema (LOLBin) fue copiado y renombrado para evadir detección; no suprimible.'
+          : 'ALTO — Cadena padre-hijo o línea de comandos típica de ejecución indirecta (T1218 / T1059).',
+      mitreTags: Array.isArray(prov.mitreTags) ? (prov.mitreTags as string[]) : ['attack.defense_evasion', 'attack.t1036.003'],
+      whyItMatters: origName
+        ? `El proceso "${exeName}" tiene metadatos PE OriginalFilename="${origName}". Renombrar utilidades como certutil, powershell o mshta es una técnica clásica para esquivar defensas.`
+        : `Un navegador o documento lanzó "${exeName}" o se detectó un LOLBin ejecutando descarga/proxy en memoria.`,
+      verificationSteps: [
+        'Inspecciona el proceso y su padre en solo lectura: Get-CimInstance Win32_Process | Where-Object { $_.ProcessId -eq <PID> } | Select-Object Name, ExecutablePath, CommandLine',
+        'Verifica la firma digital del ejecutable destino: Get-AuthenticodeSignature "<ruta>"',
+        'Comprueba en Postura PC -> Drift si aparecieron conexiones o entradas de persistencia nuevas.',
+      ],
+      containmentSteps: [
+        'Si NO reconoces el proceso: finalízalo desde el Administrador de Tareas y analiza el archivo en disco con YARA-X y Microsoft Defender.',
+        'Exporta este Paquete Forense (.md / .json) antes de limpiar evidencia.',
+      ],
+      closureCriteria: 'Proceso verificado como herramienta legítima o terminado y artefacto escaneado.',
+      allowlistAllowed,
+    };
+  }
+
   if (alert.source === 'downloads_yara') {
     const filename = typeof prov.filename === 'string' ? prov.filename : 'archivo descargado';
     const sha256 = typeof prov.sha256 === 'string' ? prov.sha256 : 'n/a';

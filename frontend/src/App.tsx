@@ -219,7 +219,7 @@ interface PlaybookView {
 
 interface AllowlistRuleView {
   id: string;
-  source: 'sigma_events' | 'drift' | 'defender_health' | 'downloads_yara';
+  source: 'sigma_events' | 'drift' | 'defender_health' | 'downloads_yara' | 'process_lolbins' | 'killchain';
   matchField: 'ruleId' | 'title' | 'summary_contains' | 'key';
   pattern: string;
   reason: string;
@@ -228,6 +228,23 @@ interface AllowlistRuleView {
   enabled: boolean;
   hitCount: number;
   lastHitAt: string | null;
+}
+
+interface ProcessAuditView {
+  checkedAt: string;
+  available: boolean;
+  totalProcesses: number;
+  alertsCreated?: number;
+  findings: Array<{
+    ruleId: string;
+    severity: 'critical' | 'high';
+    title: string;
+    summary: string;
+    pid: number;
+    name: string;
+    parentName: string | null;
+    originalFilename: string | null;
+  }>;
 }
 
 interface ScannedDownloadView {
@@ -270,7 +287,7 @@ export function App() {
   const [activePlaybook, setActivePlaybook] = useState<{ alertId: string; playbook: PlaybookView } | null>(null);
   const [allowlist, setAllowlist] = useState<AllowlistRuleView[]>([]);
   const [allowDraft, setAllowDraft] = useState<{
-    source: 'sigma_events' | 'drift' | 'defender_health' | 'downloads_yara';
+    source: 'sigma_events' | 'drift' | 'defender_health' | 'downloads_yara' | 'process_lolbins' | 'killchain';
     matchField: 'ruleId' | 'title' | 'summary_contains' | 'key';
     pattern: string;
     reason: string;
@@ -283,6 +300,8 @@ export function App() {
   const [toasts, setToasts] = useState<Array<{ id: number; text: string; tone: 'ok' | 'err' }>>([]);
   const [downloadsInfo, setDownloadsInfo] = useState<{ directory: string; items: ScannedDownloadView[]; lastMsg?: string } | null>(null);
   const [scanningDownloads, setScanningDownloads] = useState(false);
+  const [procAudit, setProcAudit] = useState<ProcessAuditView | null>(null);
+  const [auditingProcs, setAuditingProcs] = useState(false);
 
   const pushToast = useCallback((text: string, tone: 'ok' | 'err' = 'ok') => {
     const id = Date.now() + Math.floor(Math.random() * 1000);
@@ -401,6 +420,23 @@ export function App() {
       setDetectionError(e instanceof Error ? e.message : 'No se pudo cargar historial de detección/auditoría.');
     }
   }, []);
+
+  const handleAuditProcesses = async () => {
+    setAuditingProcs(true);
+    setDetectionError('');
+    try {
+      const res = await apiPost<ProcessAuditView>('/api/detection/processes/audit-now', {});
+      setProcAudit(res);
+      pushToast(`Procesos auditados: ${res.totalProcesses} · Anomalías LOLBins: ${res.findings.length}`);
+      await loadAlerts();
+    } catch (e) {
+      const msg = e instanceof Error ? e.message : 'Error auditando procesos LOLBins.';
+      setDetectionError(msg);
+      pushToast(msg, 'err');
+    } finally {
+      setAuditingProcs(false);
+    }
+  };
 
   const handleScanDownloads = async () => {
     setScanningDownloads(true);
@@ -786,6 +822,15 @@ export function App() {
       },
     },
     {
+      id: 'act-proc',
+      label: 'Auditar Procesos LOLBins (Padre-Hijo & OriginalFileName)',
+      group: 'Acción',
+      action: () => {
+        setTab('detection');
+        void handleAuditProcesses();
+      },
+    },
+    {
       id: 'act-bench',
       label: 'Ejecutar Benchmark Purple Team (42/42)',
       group: 'Acción',
@@ -815,7 +860,7 @@ export function App() {
           <div>
             <div className="brand-title-row">
               <h1>Cortana Defender</h1>
-              <span className="soc-badge">ZERO-TRUST LOCAL · v2.5</span>
+              <span className="soc-badge">ZERO-TRUST LOCAL · v2.6</span>
             </div>
             <div className="live-indicator">
               <span
@@ -1468,6 +1513,46 @@ export function App() {
 
               <div className="action-box">
                 <div className="card-head">
+                  <h3>Auditoría de Procesos LOLBins (Padre-Hijo &amp; OriginalFileName)</h3>
+                  <button className="btn-primary" onClick={() => void handleAuditProcesses()} disabled={auditingProcs}>
+                    {auditingProcs ? 'Auditando…' : 'Auditar Procesos Ahora'}
+                  </button>
+                </div>
+                <p className="muted">
+                  Detecta binarios del sistema renombrados (T1036.003), cadenas anómalas Office/Navegador → Script y LOLBins activos en solo lectura.
+                </p>
+                {procAudit && (
+                  <div className="result-box">
+                    <p className="muted">
+                      Procesos inspeccionados: <strong>{procAudit.totalProcesses}</strong> · Hallazgos:{' '}
+                      <strong>{procAudit.findings.length}</strong> · Estado:{' '}
+                      <strong>{procAudit.available ? 'OK' : 'No disponible'}</strong>
+                    </p>
+                    {procAudit.findings.length === 0 ? (
+                      <p className="muted" style={{ marginTop: 6 }}>
+                        Sin binarios LOLBin renombrados ni cadenas padre-hijo anómalas.
+                      </p>
+                    ) : (
+                      <div className="scroll-list" style={{ marginTop: 8 }}>
+                        {procAudit.findings.map((f) => (
+                          <div key={`${f.pid}-${f.ruleId}`} className={`list-row sev-${f.severity}`}>
+                            <span className={`risk-pill ${f.severity === 'critical' ? 'risk-crítico' : 'risk-alto'}`}>
+                              {f.severity.toUpperCase()}
+                            </span>
+                            <div>
+                              <strong>{f.title}</strong>
+                              <div className="mono">{f.summary}</div>
+                            </div>
+                          </div>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+                )}
+              </div>
+
+              <div className="action-box">
+                <div className="card-head">
                   <h3>Vigilancia Pasiva de Descargas (YARA-X)</h3>
                   <button className="btn-primary" onClick={() => void handleScanDownloads()} disabled={scanningDownloads}>
                     {scanningDownloads ? 'Escaneando…' : 'Escanear Descargas Ahora'}
@@ -1628,7 +1713,7 @@ export function App() {
         onRequestAllowlist={(al) => {
           setSelectedAlert(null);
           setAllowDraft({
-            source: al.source as 'sigma_events' | 'drift' | 'defender_health' | 'downloads_yara',
+            source: al.source as 'sigma_events' | 'drift' | 'defender_health' | 'downloads_yara' | 'process_lolbins' | 'killchain',
             matchField: 'summary_contains',
             pattern: al.summary.slice(0, 60).trim(),
             reason: '',

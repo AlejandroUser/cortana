@@ -1,5 +1,5 @@
 import { createHash, randomUUID } from 'node:crypto';
-import type { BaselineSnapshot, DownloadsScanSummary, EventHuntReport, WatchdogStatus } from '../contracts/types.js';
+import type { BaselineSnapshot, DownloadsScanSummary, EventHuntReport, ProcessAuditReport, WatchdogStatus } from '../contracts/types.js';
 import type { DefenderDatabase } from '../storage/db.js';
 import type { TelemetryService } from '../telemetry/defender.js';
 import { computeDrift } from '../telemetry/baseline-drift.js';
@@ -24,12 +24,13 @@ export interface WatchdogOptions {
   telemetry: TelemetryService;
   runEventHunt: () => Promise<EventHuntReport>;
   scanDownloads?: () => Promise<DownloadsScanSummary>;
+  auditProcesses?: () => Promise<ProcessAuditReport>;
   isWindows: boolean;
   intervalMs?: number;
 }
 
 export function createWatchdog(options: WatchdogOptions) {
-  const { db, telemetry, runEventHunt, scanDownloads, isWindows } = options;
+  const { db, telemetry, runEventHunt, scanDownloads, auditProcesses, isWindows } = options;
   const intervalMs = Math.max(30_000, options.intervalMs ?? 5 * 60_000);
 
   let timer: NodeJS.Timeout | null = null;
@@ -221,6 +222,49 @@ export function createWatchdog(options: WatchdogOptions) {
         } catch (err) {
           hadError = true;
           errors.push(err instanceof Error ? err.message : 'Error vigilando carpeta Descargas');
+        }
+      }
+
+      // 3b. Read-Only LOLBins Process Auditor (Parent-Child & OriginalFilename — v2.6)
+      if (auditProcesses) {
+        try {
+          const procReport = await auditProcesses();
+          for (const f of procReport.findings) {
+            const suppressedBy = db.matchAllowlistRule({
+              source: 'process_lolbins',
+              title: f.title,
+              summary: f.summary,
+              ruleId: f.ruleId,
+              key: f.executablePath ?? f.name,
+            });
+            if (suppressedBy) {
+              suppressed++;
+              continue;
+            }
+            totalAlerts++;
+            const res = db.upsertAlert({
+              id: randomUUID(),
+              fingerprint: fp(['process_lolbins', f.ruleId, f.name.toLowerCase(), String(f.pid)]),
+              severity: f.severity,
+              source: 'process_lolbins',
+              title: f.title,
+              summary: f.summary,
+              provenance: {
+                ruleId: f.ruleId,
+                pid: f.pid,
+                name: f.name,
+                parentName: f.parentName,
+                originalFilename: f.originalFilename,
+                executablePath: f.executablePath,
+                mitreTags: f.mitreTags,
+              },
+              seenAt,
+            });
+            if (res.isNew) newAlerts++;
+          }
+        } catch (err) {
+          hadError = true;
+          errors.push(err instanceof Error ? err.message : 'Error auditando procesos LOLBins');
         }
       }
 

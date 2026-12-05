@@ -248,7 +248,37 @@ export interface AiExplanationResult {
 
 export type AlertStatus = 'open' | 'ack' | 'muted';
 export type AlertSeverity = 'critical' | 'high' | 'medium' | 'low';
-export type AlertSource = 'sigma_events' | 'drift' | 'defender_health' | 'downloads_yara' | 'killchain';
+export type AlertSource = 'sigma_events' | 'drift' | 'defender_health' | 'downloads_yara' | 'killchain' | 'process_lolbins';
+
+export interface ProcessSnapshotItem {
+  pid: number;
+  ppid: number;
+  name: string;
+  parentName: string | null;
+  executablePath: string | null;
+  originalFilename: string | null;
+  commandLine: string | null;
+}
+
+export interface ProcessLolbinFinding {
+  ruleId: 'lolbin-masquerade-original-filename' | 'lolbin-anomalous-parent-child' | 'lolbin-suspicious-cmdline';
+  severity: 'critical' | 'high';
+  title: string;
+  summary: string;
+  mitreTags: string[];
+  pid: number;
+  name: string;
+  parentName: string | null;
+  originalFilename: string | null;
+  executablePath: string | null;
+}
+
+export interface ProcessAuditReport {
+  checkedAt: string;
+  available: boolean;
+  totalProcesses: number;
+  findings: ProcessLolbinFinding[];
+}
 
 export type KillChainStage = 'initial_access' | 'execution' | 'persistence' | 'defense_evasion';
 
