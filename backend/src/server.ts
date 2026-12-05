@@ -13,6 +13,7 @@ import { createThreatIntelService, type ThreatIntelConfig } from './radar/threat
 import { createSigmaRunner } from './detection/sigma-runner.js';
 import { createYaraRunner } from './detection/yara-runner.js';
 import { createDownloadsWatcher } from './detection/downloads-watcher.js';
+import { correlateKillChain } from './detection/killchain-correlator.js';
 import { runPurpleBenchmark } from './detection/benchmark-runner.js';
 import { createEventHunter } from './detection/event-hunter.js';
 import { createLocalAiExplainer, type LocalAiConfig } from './ai/local-explainer.js';
@@ -90,7 +91,7 @@ export function createDefenderApp(options: CreateDefenderAppOptions) {
     const counts = db.getAlertCounts();
     return c.json({
       application: 'cortana-defender',
-      version: '2.4.0',
+      version: '2.5.0',
       mode: 'local-zero-trust',
       windowsTelemetryAvailable: isWindows,
       sigmaEngineAvailable: fs.existsSync(path.join(projectRoot, 'backend', 'src', 'detection', 'python', 'campana_blue.py')),
@@ -657,6 +658,17 @@ export function createDefenderApp(options: CreateDefenderAppOptions) {
       const status = (err as { status?: number })?.status ?? 503;
       return c.json({ error: err instanceof Error ? err.message : 'Error escaneando Descargas.' }, status as 409 | 503);
     }
+  });
+
+  // 7d. Multi-Stage Behavioral Kill-Chain Correlator (v2.5)
+  api.get('/detection/killchain', (c) => {
+    const openAlerts = db.listAlerts('open', 100);
+    const correlations = correlateKillChain(openAlerts, { windowMinutes: 15 });
+    return c.json({
+      windowMinutes: 15,
+      evaluatedOpenAlerts: openAlerts.length,
+      correlations,
+    });
   });
 
   // 8. Immutable Audit Log

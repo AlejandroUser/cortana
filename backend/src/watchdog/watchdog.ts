@@ -3,6 +3,7 @@ import type { BaselineSnapshot, DownloadsScanSummary, EventHuntReport, WatchdogS
 import type { DefenderDatabase } from '../storage/db.js';
 import type { TelemetryService } from '../telemetry/defender.js';
 import { computeDrift } from '../telemetry/baseline-drift.js';
+import { correlateKillChain } from '../detection/killchain-correlator.js';
 
 function fp(parts: string[]): string {
   return createHash('sha256').update(parts.join('|')).digest('hex').slice(0, 32);
@@ -221,6 +222,35 @@ export function createWatchdog(options: WatchdogOptions) {
           hadError = true;
           errors.push(err instanceof Error ? err.message : 'Error vigilando carpeta Descargas');
         }
+      }
+
+      // 4. Multi-Stage Behavioral Kill-Chain Correlator (Layer 2.5 — non-suppressible)
+      try {
+        const openNow = db.listAlerts('open', 100);
+        const kcMatches = correlateKillChain(openNow, { windowMinutes: 15 });
+        for (const kc of kcMatches) {
+          totalAlerts++;
+          const res = db.upsertAlert({
+            id: randomUUID(),
+            fingerprint: fp(['killchain', kc.ruleId, ...kc.correlatedAlertIds]),
+            severity: 'critical',
+            source: 'killchain',
+            title: kc.title,
+            summary: kc.summary,
+            provenance: {
+              ruleId: kc.ruleId,
+              stages: kc.stages,
+              mitreTags: kc.mitreTags,
+              correlatedAlertIds: kc.correlatedAlertIds,
+              windowMinutes: kc.windowMinutes,
+            },
+            seenAt,
+          });
+          if (res.isNew) newAlerts++;
+        }
+      } catch (err) {
+        hadError = true;
+        errors.push(err instanceof Error ? err.message : 'Error en correlación Kill-Chain');
       }
 
       lastRunAt = seenAt;

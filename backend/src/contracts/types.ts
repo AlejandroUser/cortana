@@ -248,7 +248,20 @@ export interface AiExplanationResult {
 
 export type AlertStatus = 'open' | 'ack' | 'muted';
 export type AlertSeverity = 'critical' | 'high' | 'medium' | 'low';
-export type AlertSource = 'sigma_events' | 'drift' | 'defender_health' | 'downloads_yara';
+export type AlertSource = 'sigma_events' | 'drift' | 'defender_health' | 'downloads_yara' | 'killchain';
+
+export type KillChainStage = 'initial_access' | 'execution' | 'persistence' | 'defense_evasion';
+
+export interface KillChainMatch {
+  ruleId: string;
+  title: string;
+  severity: 'critical';
+  stages: KillChainStage[];
+  mitreTags: string[];
+  correlatedAlertIds: string[];
+  summary: string;
+  windowMinutes: number;
+}
 
 export interface ScannedDownloadRecord {
   sha256: string;

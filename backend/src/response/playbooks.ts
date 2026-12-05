@@ -13,6 +13,30 @@ export function resolvePlaybookForAlert(alert: AlertRecord): PlaybookDefinition 
     title: alert.title,
   });
 
+  if (alert.source === 'killchain') {
+    const stages = Array.isArray(prov.stages) ? (prov.stages as string[]).join(' -> ') : 'multi-etapa';
+    return {
+      id: 'pb-killchain-correlation',
+      title: 'Playbook: Correlación Kill-Chain Multi-Etapa (Capa 2.5)',
+      severityGuidance: 'CRÍTICO — Múltiples etapas de ataque observadas en ventana de 15 min; alerta inviolable.',
+      mitreTags: Array.isArray(prov.mitreTags) ? (prov.mitreTags as string[]) : ['attack.execution', 'attack.persistence'],
+      whyItMatters:
+        `Cortana correlacionó señales independientes (${stages}) en menos de 15 minutos. Esta combinación tiene muy baja probabilidad de ser ruido accidental y suele indicar una cadena de intrusión activa o malware polimórfico.`,
+      verificationSteps: [
+        'Revisa cada una de las alertas correlacionadas en la pestaña Evidencia & Provenance y verifica si alguna fue una acción administrativa tuya.',
+        'Exporta inmediatamente el Paquete Forense (.md y .json) para conservar la línea de tiempo completa.',
+        'Inspecciona Postura PC -> Drift para ver puertos expuestos o entradas de persistencia recién creadas.',
+      ],
+      containmentSteps: [
+        'Si NO reconoces la actividad: desconecta Wi-Fi/Ethernet para cortar posible comunicación C2.',
+        'Reactiva Microsoft Defender si fue alterado y lanza un Escaneo Rápido (o Defender Offline Scan).',
+        'Revoca sesiones y cambia contraseñas críticas desde otro dispositivo limpio si se confirma compromiso.',
+      ],
+      closureCriteria: 'Todas las alertas componentes investigadas, persistencia/archivos contenidos y Defender limpio.',
+      allowlistAllowed: false,
+    };
+  }
+
   if (alert.source === 'defender_health' || ruleId === '7a4c1e10-9a11-4f4e-9b11-156200100002') {
     return {
       id: 'pb-defender-disabled',

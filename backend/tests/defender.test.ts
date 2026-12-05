@@ -691,7 +691,7 @@ test('Watchdog & Alert Inbox v2.0: deduplica alertas por fingerprint, soporta ac
     assert.equal(listData.items[0]?.occurrences, 2);
 
     const health1 = (await (await makeReq(app, '/api/health')).json()) as { version: string; openHighAlerts: number };
-    assert.equal(health1.version, '2.4.0');
+    assert.equal(health1.version, '2.5.0');
     assert.equal(health1.openHighAlerts, 1);
 
     // Ack reduce openHighAlerts a 0
@@ -958,5 +958,87 @@ test('Vigilancia Pasiva de Descargas YARA-X v2.2: escanea solo lectura, deduplic
     }
   } finally {
     fs.rmSync(tmpDir, { recursive: true, force: true });
+  }
+});
+
+test('Motor de Correlación Kill-Chain v2.5 (Capa 2.5): fusiona etapas, 0 FP aislado y bloqueo non-suppressible', async () => {
+  const { app, token, db, close } = createDefenderApp({
+    projectRoot,
+    dbPath: ':memory:',
+    expectedPort: 4317,
+  });
+  try {
+    const nowIso = new Date().toISOString();
+    // 1. Solo 1 etapa (downloads_yara) -> 0 correlaciones Kill-Chain
+    db.upsertAlert({
+      id: 'kc-stage-1',
+      fingerprint: 'fp-kc-1',
+      severity: 'high',
+      source: 'downloads_yara',
+      title: 'Descarga sospechosa: drop.ps1',
+      summary: 'html_smuggling_pattern',
+      provenance: { filename: 'drop.ps1' },
+      seenAt: nowIso,
+    });
+    const r0 = await makeReq(app, '/api/detection/killchain', { headers: { 'x-cortana-token': token } });
+    assert.equal(r0.status, 200);
+    const d0 = (await r0.json()) as { correlations: unknown[] };
+    assert.equal(d0.correlations.length, 0);
+
+    // 2. Añadimos ejecución PowerShell 4104 + persistencia Registry Run en la misma ventana de 15 min
+    db.upsertAlert({
+      id: 'kc-stage-2',
+      fingerprint: 'fp-kc-2',
+      severity: 'high',
+      source: 'sigma_events',
+      title: 'PowerShell Script Block Ofuscado',
+      summary: '-EncodedCommand ...',
+      provenance: { ruleId: '7a4c1e10-9a11-4f4e-9b11-105900100001', eventId: 4104 },
+      seenAt: nowIso,
+    });
+    db.upsertAlert({
+      id: 'kc-stage-3',
+      fingerprint: 'fp-kc-3',
+      severity: 'high',
+      source: 'sigma_events',
+      title: 'Persistencia en Registro Run',
+      summary: 'Set-ItemProperty CurrentVersion\\Run',
+      provenance: { ruleId: '7a4c1e10-9a11-4f4e-9b11-154700100006', eventId: 4104 },
+      seenAt: nowIso,
+    });
+
+    const r1 = await makeReq(app, '/api/detection/killchain', { headers: { 'x-cortana-token': token } });
+    const d1 = (await r1.json()) as { correlations: Array<{ ruleId: string; severity: string; stages: string[] }> };
+    assert.equal(d1.correlations.length, 1);
+    assert.equal(d1.correlations[0]!.ruleId, 'kc-drop-exec-persist');
+    assert.equal(d1.correlations[0]!.severity, 'critical');
+    assert.deepEqual(d1.correlations[0]!.stages, ['initial_access', 'execution', 'persistence']);
+
+    // 3. Alerta killchain insertada -> Playbook pb-killchain-correlation y Mute bloqueado (400)
+    const { alert: kcAlert } = db.upsertAlert({
+      id: 'kc-alert-1',
+      fingerprint: 'fp-kc-alert-1',
+      severity: 'critical',
+      source: 'killchain',
+      title: 'Kill-Chain Activa',
+      summary: 'initial_access -> execution -> persistence',
+      provenance: { ruleId: 'kc-drop-exec-persist', stages: ['initial_access', 'execution', 'persistence'] },
+      seenAt: nowIso,
+    });
+
+    const pbRes = await makeReq(app, `/api/alerts/${kcAlert.id}/playbook`, { headers: { 'x-cortana-token': token } });
+    assert.equal(pbRes.status, 200);
+    const pb = (await pbRes.json()) as { playbook: { id: string; allowlistAllowed: boolean } };
+    assert.equal(pb.playbook.id, 'pb-killchain-correlation');
+    assert.equal(pb.playbook.allowlistAllowed, false);
+
+    const muteRes = await makeReq(app, `/api/alerts/${kcAlert.id}/mute`, {
+      method: 'POST',
+      headers: { 'x-cortana-token': token, 'content-type': 'application/json' },
+      body: '{}',
+    });
+    assert.equal(muteRes.status, 400);
+  } finally {
+    close();
   }
 });

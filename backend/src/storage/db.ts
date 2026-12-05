@@ -32,7 +32,7 @@ export function isNonSuppressibleAlert(candidate: {
   kind?: string | null;
   title?: string;
 }): boolean {
-  if (candidate.source === 'defender_health') return true;
+  if (candidate.source === 'defender_health' || candidate.source === 'killchain') return true;
   if (candidate.ruleId && NON_SUPPRESSIBLE_RULE_IDS.has(candidate.ruleId.trim().toLowerCase())) return true;
   if (candidate.kind && NON_SUPPRESSIBLE_RULE_IDS.has(candidate.kind.trim().toLowerCase())) return true;
   return false;

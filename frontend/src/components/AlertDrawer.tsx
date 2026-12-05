@@ -240,7 +240,7 @@ export function AlertDrawer({
           <button type="button" className="btn-secondary" onClick={() => onExport(alert.id, 'json')}>
             <IconDownload size={14} /> .json
           </button>
-          {playbook?.allowlistAllowed !== false && alert.source !== 'defender_health' && (
+          {playbook?.allowlistAllowed !== false && alert.source !== 'defender_health' && alert.source !== 'killchain' && (
             <button type="button" className="btn-secondary" onClick={() => onRequestAllowlist(alert)}>
               Crear Allowlist
             </button>
