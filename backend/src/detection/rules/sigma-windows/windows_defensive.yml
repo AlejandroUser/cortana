@@ -103,3 +103,48 @@ detection:
             - 104
             - 1102
     condition: selection
+---
+title: Persistencia en Registro Run o RunOnce via PowerShell
+id: 7a4c1e10-9a11-4f4e-9b11-154700100006
+status: stable
+description: Detecta Event ID 4104 modificando claves de arranque CurrentVersion\Run o RunOnce.
+level: high
+tags:
+    - attack.persistence
+    - attack.t1547.001
+logsource:
+    product: windows
+    service: powershell
+detection:
+    selection_id:
+        eventId: 4104
+    selection_key:
+        message|contains:
+            - 'CurrentVersion\Run'
+            - 'CurrentVersion\RunOnce'
+    selection_write:
+        message|contains:
+            - 'Set-ItemProperty'
+            - 'New-ItemProperty'
+            - 'reg add'
+    condition: selection_id and selection_key and selection_write
+---
+title: Persistencia WMI Event Subscription via PowerShell
+id: 7a4c1e10-9a11-4f4e-9b11-154600300007
+status: stable
+description: Detecta Event ID 4104 creando suscripciones permanentes de eventos WMI (CommandLineEventConsumer / FilterToConsumerBinding).
+level: critical
+tags:
+    - attack.persistence
+    - attack.t1546.003
+logsource:
+    product: windows
+    service: powershell
+detection:
+    selection_id:
+        eventId: 4104
+    selection_wmi:
+        message|contains:
+            - 'CommandLineEventConsumer'
+            - '__FilterToConsumerBinding'
+    condition: selection_id and selection_wmi

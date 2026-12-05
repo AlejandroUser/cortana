@@ -691,7 +691,7 @@ test('Watchdog & Alert Inbox v2.0: deduplica alertas por fingerprint, soporta ac
     assert.equal(listData.items[0]?.occurrences, 2);
 
     const health1 = (await (await makeReq(app, '/api/health')).json()) as { version: string; openHighAlerts: number };
-    assert.equal(health1.version, '2.2.2');
+    assert.equal(health1.version, '2.3.0');
     assert.equal(health1.openHighAlerts, 1);
 
     // Ack reduce openHighAlerts a 0

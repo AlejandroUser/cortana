@@ -27,6 +27,7 @@ interface YaraCorpusCase {
   expected: 'positive' | 'negative' | 'unknown';
   source?: string;
   expectedRuleIds?: string[];
+  payloadHexPrefix?: string;
   payloadParts: string[];
 }
 
@@ -271,7 +272,10 @@ async function runYaraCorpus(projectRoot: string, pythonBin: string): Promise<Be
 
   const jsonlLines = cases.map((item) => {
     const assembled = item.payloadParts.join('');
-    const dataBase64 = assembled.length > 0 ? Buffer.from(assembled, 'utf8').toString('base64') : '';
+    const prefixBuf = item.payloadHexPrefix ? Buffer.from(item.payloadHexPrefix, 'hex') : Buffer.alloc(0);
+    const bodyBuf = assembled.length > 0 ? Buffer.from(assembled, 'utf8') : Buffer.alloc(0);
+    const combined = Buffer.concat([prefixBuf, bodyBuf]);
+    const dataBase64 = combined.length > 0 ? combined.toString('base64') : '';
     return JSON.stringify({ id: item.id, dataBase64 });
   });
 

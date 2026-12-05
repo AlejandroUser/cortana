@@ -91,6 +91,85 @@
       ]
     },
     {
+      "id": "eml-pos-double-ext-display-spoof",
+      "mitre": "T1566.001",
+      "expected": "positive",
+      "source": "synthetic",
+      "expectedRuleIds": ["display-name-spoofing", "double-extension-attachment"],
+      "emlLines": [
+        "From: Microsoft Security <notificaciones@facturacion-externa.invalid>",
+        "Subject: Comprobante fiscal adjunto",
+        "MIME-Version: 1.0",
+        "Content-Type: multipart/mixed; boundary=\"LAB2\"",
+        "",
+        "--LAB2",
+        "Content-Type: text/plain; charset=\"utf-8\"",
+        "",
+        "Descarga tu comprobante adjunto.",
+        "--LAB2",
+        "Content-Type: text/html; name=\"factura_2026.pdf.html\"",
+        "Content-Disposition: attachment; filename=\"factura_2026.pdf.html\"",
+        "Content-Transfer-Encoding: base64",
+        "",
+        "PGh0bWw+PGJvZHk+VGVzdDwvYm9keT48L2h0bWw+",
+        "--LAB2--"
+      ]
+    },
+    {
+      "id": "eml-pos-open-redirect-cred",
+      "mitre": "T1566.002",
+      "expected": "positive",
+      "source": "synthetic",
+      "expectedRuleIds": ["open-redirect-url", "credentials"],
+      "emlLines": [
+        "From: Soporte <soporte@portal.invalid>",
+        "Authentication-Results: mx.example; spf=fail",
+        "Subject: Renueva tu contrasena hoy",
+        "MIME-Version: 1.0",
+        "Content-Type: text/plain; charset=\"utf-8\"",
+        "",
+        "Ingresa tu password aqui para validar tu cuenta: https://portal.example/auth?redirect=https://robo.invalid/login"
+      ]
+    },
+    {
+      "id": "eml-neg-benign-pdf-attachment",
+      "expected": "negative",
+      "source": "synthetic",
+      "emlLines": [
+        "From: Contabilidad <contabilidad@empresa.example>",
+        "Authentication-Results: mx.example; spf=pass; dkim=pass; dmarc=pass",
+        "Subject: Estado de cuenta mensual",
+        "MIME-Version: 1.0",
+        "Content-Type: multipart/mixed; boundary=\"LAB3\"",
+        "",
+        "--LAB3",
+        "Content-Type: text/plain; charset=\"utf-8\"",
+        "",
+        "Adjuntamos el reporte mensual en formato PDF.",
+        "--LAB3",
+        "Content-Type: application/pdf; name=\"reporte_mensual.pdf\"",
+        "Content-Disposition: attachment; filename=\"reporte_mensual.pdf\"",
+        "Content-Transfer-Encoding: base64",
+        "",
+        "JVBERi0xLjQKJSBTeW50aGV0aWMgUERGCg==",
+        "--LAB3--"
+      ]
+    },
+    {
+      "id": "eml-neg-clean-support-link",
+      "expected": "negative",
+      "source": "synthetic",
+      "emlLines": [
+        "From: Soporte Tecnico <soporte@empresa.example>",
+        "Authentication-Results: mx.example; spf=pass; dkim=pass; dmarc=pass",
+        "Subject: Ticket 1042 resuelto",
+        "MIME-Version: 1.0",
+        "Content-Type: text/html; charset=\"utf-8\"",
+        "",
+        "<p>Tu ticket ha sido resuelto. Consulta el historial en <a href=\"https://empresa.example/tickets/1042\">https://empresa.example/tickets/1042</a>.</p>"
+      ]
+    },
+    {
       "id": "eml-neg-newsletter-html",
       "expected": "negative",
       "source": "synthetic",

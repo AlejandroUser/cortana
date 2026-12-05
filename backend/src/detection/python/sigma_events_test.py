@@ -43,6 +43,36 @@ class SigmaWindowsEventsTests(unittest.TestCase):
         self.assertEqual(out["results"][1]["status"], "match")
         self.assertEqual(out["results"][1]["matches"][0]["ruleId"], "7a4c1e10-9a11-4f4e-9b11-156200100005")
 
+    def test_v23_registry_run_and_wmi_persistence(self):
+        out = evaluate_events(
+            [
+                {
+                    "recordId": 30,
+                    "eventId": 4104,
+                    "channel": "Microsoft-Windows-PowerShell/Operational",
+                    "message": "Set-ItemProperty -Path 'HKCU:\\Software\\Microsoft\\Windows\\CurrentVersion\\Run' -Name Updater -Value 'C:\\Users\\Public\\a.exe'",
+                },
+                {
+                    "recordId": 31,
+                    "eventId": 4104,
+                    "channel": "Microsoft-Windows-PowerShell/Operational",
+                    "message": "Get-ItemProperty -Path 'HKCU:\\Software\\Microsoft\\Windows\\CurrentVersion\\Run'",
+                },
+                {
+                    "recordId": 32,
+                    "eventId": 4104,
+                    "channel": "Microsoft-Windows-PowerShell/Operational",
+                    "message": "Set-WmiInstance -Class CommandLineEventConsumer -Namespace root\\subscription",
+                },
+            ]
+        )
+        self.assertEqual(out["status"], "ok")
+        self.assertEqual(out["results"][0]["status"], "match")
+        self.assertEqual(out["results"][0]["matches"][0]["ruleId"], "7a4c1e10-9a11-4f4e-9b11-154700100006")
+        self.assertEqual(out["results"][1]["status"], "no_match")
+        self.assertEqual(out["results"][2]["status"], "match")
+        self.assertEqual(out["results"][2]["matches"][0]["ruleId"], "7a4c1e10-9a11-4f4e-9b11-154600300007")
+
     def test_benign_event_no_match_and_malformed_unknown(self):
         out = evaluate_events(
             [

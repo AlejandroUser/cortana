@@ -81,3 +81,63 @@ rule windows_lolbins_downloader {
   condition:
     ($cert and $urlcache) or ($mshta and $http) or ($bits and $transfer)
 }
+
+rule lnk_shortcut_suspicious_exec {
+  meta:
+    description = "Acceso directo Windows (.lnk) con invocacion de interprete o LOLBin sospechoso"
+    severity = "high"
+    category = "shortcut"
+  strings:
+    $lnk = { 4C 00 00 00 01 14 02 00 }
+    $ps = "powershell" nocase ascii wide
+    $mshta = "mshta" nocase ascii wide
+    $cmd = "cmd.exe" nocase ascii wide
+    $wscript = "wscript" nocase ascii wide
+    $rundll = "rundll32" nocase ascii wide
+  condition:
+    $lnk at 0 and any of ($ps, $mshta, $cmd, $wscript, $rundll)
+}
+
+rule onenote_embedded_script_dropper {
+  meta:
+    description = "Archivo Microsoft OneNote con indicadores de script embebido o ejecucion de shell"
+    severity = "high"
+    category = "document"
+  strings:
+    $one = { E4 52 5C 7B 8C D8 A7 4D AE B1 53 78 D0 29 96 D3 }
+    $s1 = "WScript.Shell" nocase ascii wide
+    $s2 = "powershell" nocase ascii wide
+    $s3 = "cmd.exe" nocase ascii wide
+    $s4 = ".hta" nocase ascii wide
+    $s5 = ".vbs" nocase ascii wide
+  condition:
+    $one at 0 and any of ($s*)
+}
+
+rule registry_persistence_script {
+  meta:
+    description = "Script que escribe persistencia en claves Run/RunOnce del Registro de Windows"
+    severity = "high"
+    category = "persistence"
+  strings:
+    $run = "CurrentVersion\\Run" nocase
+    $w1 = "reg add" nocase
+    $w2 = "Set-ItemProperty" nocase
+    $w3 = "New-ItemProperty" nocase
+    $w4 = "RegWrite" nocase
+  condition:
+    $run and any of ($w*)
+}
+
+rule wmi_event_subscription_persistence {
+  meta:
+    description = "Indicadores de persistencia mediante suscripcion permanente de eventos WMI"
+    severity = "critical"
+    category = "persistence"
+  strings:
+    $f = "__EventFilter" nocase
+    $c = "CommandLineEventConsumer" nocase
+    $b = "__FilterToConsumerBinding" nocase
+  condition:
+    2 of ($f, $c, $b)
+}

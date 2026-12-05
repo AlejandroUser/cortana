@@ -699,7 +699,7 @@ export function App() {
     <div className="soc-shell">
       <header className="soc-header">
         <div>
-          <span className="soc-badge">ZERO-TRUST LOCAL · v2.2</span>
+          <span className="soc-badge">ZERO-TRUST LOCAL · v2.3</span>
           <h1>Cortana Defender · SOC</h1>
         </div>
         <nav className="soc-nav" aria-label="Secciones SOC">

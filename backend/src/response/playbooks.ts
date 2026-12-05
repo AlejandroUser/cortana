@@ -123,6 +123,47 @@ export function resolvePlaybookForAlert(alert: AlertRecord): PlaybookDefinition 
     };
   }
 
+  if (ruleId === '7a4c1e10-9a11-4f4e-9b11-154700100006') {
+    return {
+      id: 'pb-registry-run-persistence',
+      title: 'Playbook: Persistencia en Registro Run/RunOnce (T1547.001)',
+      severityGuidance: 'ALTO — Validar inmediatamente la entrada de arranque agregada.',
+      mitreTags: ['attack.persistence', 'attack.t1547.001'],
+      whyItMatters:
+        'Escribir en HKCU/HKLM\\...\\CurrentVersion\\Run garantiza que un binario o script se ejecute automáticamente cada vez que inicias sesión.',
+      verificationSteps: [
+        'Inspecciona las entradas Run (solo lectura): Get-ItemProperty HKCU:\\Software\\Microsoft\\Windows\\CurrentVersion\\Run',
+        'Compara en Postura PC -> Drift si la nueva clave coincide con software que instalaste hoy.',
+      ],
+      containmentSteps: [
+        'Si no reconoces el binario destino, elimina el valor desde regedit y escanea el ejecutable con YARA-X y Defender.',
+      ],
+      closureCriteria: 'Entrada Run validada como legítima o eliminada y binario analizado.',
+      allowlistAllowed,
+    };
+  }
+
+  if (ruleId === '7a4c1e10-9a11-4f4e-9b11-154600300007') {
+    return {
+      id: 'pb-wmi-persistence',
+      title: 'Playbook: Persistencia WMI Event Subscription (T1546.003)',
+      severityGuidance: 'CRÍTICO — Técnica sigilosa de persistencia sin archivos visibles en Startup.',
+      mitreTags: ['attack.persistence', 'attack.t1546.003'],
+      whyItMatters:
+        'Las suscripciones permanentes de WMI (CommandLineEventConsumer) permiten ejecutar comandos ocultos ante eventos del sistema.',
+      verificationSteps: [
+        'Lista suscripciones WMI activas (solo lectura): Get-CimInstance -Namespace root\\subscription -ClassName CommandLineEventConsumer',
+        'Revisa también __EventFilter y __FilterToConsumerBinding en root\\subscription.',
+      ],
+      containmentSteps: [
+        'Exporta este Paquete Forense y elimina cualquier consumidor WMI no reconocido.',
+        'Ejecuta un Escaneo Rápido de Microsoft Defender (con confirmación explícita).',
+      ],
+      closureCriteria: 'Suscripciones WMI auditadas y limpias.',
+      allowlistAllowed,
+    };
+  }
+
   if (alert.source === 'drift') {
     if (kind === 'baseline_tampered') {
       return {
