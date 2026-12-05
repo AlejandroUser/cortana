@@ -19,25 +19,33 @@ internal static class CortanaDefenderDesktop
     private static bool _exiting;
     private static int _lastHighAlerts = -1;
 
-    private static readonly string TracePath = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "desktop-trace.log");
+    private static readonly bool TraceEnabled = Environment.GetEnvironmentVariable("CORTANA_DESKTOP_TRACE") == "1";
+    private static readonly string TracePath = Path.Combine(
+        Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+        "CortanaDefender",
+        "desktop-trace.log"
+    );
 
     private static void Trace(string msg)
     {
-        try { File.AppendAllText(TracePath, DateTime.Now.ToString("HH:mm:ss.fff ") + msg + Environment.NewLine); }
+        if (!TraceEnabled) return;
+        try
+        {
+            Directory.CreateDirectory(Path.GetDirectoryName(TracePath));
+            File.AppendAllText(TracePath, DateTime.Now.ToString("HH:mm:ss.fff ") + msg + Environment.NewLine);
+        }
         catch { }
     }
 
     [STAThread]
     private static void Main()
     {
-        try { File.WriteAllText(TracePath, DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss.fff ") + "Main start" + Environment.NewLine); } catch { }
         AppDomain.CurrentDomain.UnhandledException += (s, e) => Trace("UnhandledException: " + e.ExceptionObject);
         Application.ThreadException += (s, e) => Trace("ThreadException: " + e.Exception);
         bool first;
         using (var instance = new Mutex(true, @"Local\CortanaDefenderSOCWindow", out first))
         {
-            Trace("Mutex first=" + first);
-            if (first) { RunTrayApp(); return; }
+            if (first) { Trace("Main start (first=True)"); RunTrayApp(); return; }
             try
             {
                 using (var showEvent = EventWaitHandle.OpenExisting(ShowEventName))

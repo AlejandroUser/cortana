@@ -7,6 +7,37 @@ import type { DefenderDatabase } from '../storage/db.js';
 
 const MAX_FILE_BYTES = 2 * 1024 * 1024; // 2 MiB — matches YARA-X in-memory limit
 const MAX_FILES_PER_SWEEP = 20;
+const MAX_CANDIDATES_READ = 60;
+
+function readFileBounded(filePath: string, maxBytes: number): { status: 'ok'; buffer: Buffer } | { status: 'oversized' } | { status: 'error' } {
+  let fd: number | null = null;
+  try {
+    fd = fs.openSync(filePath, fs.constants.O_RDONLY);
+    const stat = fs.fstatSync(fd);
+    if (!stat.isFile() || stat.size === 0) return { status: 'error' };
+    if (stat.size > maxBytes) return { status: 'oversized' };
+    const chunk = Buffer.allocUnsafe(maxBytes + 1);
+    let offset = 0;
+    while (offset < maxBytes + 1) {
+      const n = fs.readSync(fd, chunk, offset, maxBytes + 1 - offset, offset);
+      if (n <= 0) break;
+      offset += n;
+    }
+    if (offset === 0) return { status: 'error' };
+    if (offset > maxBytes) return { status: 'oversized' };
+    return { status: 'ok', buffer: chunk.subarray(0, offset) };
+  } catch {
+    return { status: 'error' };
+  } finally {
+    if (fd !== null) {
+      try {
+        fs.closeSync(fd);
+      } catch {
+        /* ignore */
+      }
+    }
+  }
+}
 
 const WATCHED_EXTENSIONS = new Set<string>([
   '.ps1',
@@ -49,8 +80,21 @@ function normCase(p: string): string {
 export function createDownloadsWatcher(options: DownloadsWatcherOptions) {
   const { db, scanBuffer } = options;
   const targetDir = options.downloadsDir ?? path.join(os.homedir(), 'Downloads');
+  let scanning = false;
 
   async function scanDownloads(): Promise<DownloadsScanSummary> {
+    if (scanning) {
+      throw Object.assign(new Error('Ya hay un escaneo de Descargas en curso.'), { status: 409 });
+    }
+    scanning = true;
+    try {
+      return await scanDownloadsInner();
+    } finally {
+      scanning = false;
+    }
+  }
+
+  async function scanDownloadsInner(): Promise<DownloadsScanSummary> {
     const scannedAt = new Date().toISOString();
     if (!fs.existsSync(targetDir)) {
       return {
@@ -129,17 +173,19 @@ export function createDownloadsWatcher(options: DownloadsWatcherOptions) {
     let newScanned = 0;
     let matches = 0;
     let unknown = 0;
+    let inspected = 0;
     const findings: ScannedDownloadRecord[] = [];
 
     for (const file of candidates) {
-      if (newScanned >= MAX_FILES_PER_SWEEP) break;
-      let buf: Buffer;
-      try {
-        buf = fs.readFileSync(file.fullPath);
-      } catch {
+      if (newScanned >= MAX_FILES_PER_SWEEP || inspected >= MAX_CANDIDATES_READ) break;
+      inspected++;
+      const readRes = readFileBounded(file.fullPath, MAX_FILE_BYTES);
+      if (readRes.status === 'oversized') {
+        oversizedSkipped++;
         continue;
       }
-      if (buf.length === 0 || buf.length > MAX_FILE_BYTES) continue;
+      if (readRes.status !== 'ok') continue;
+      const buf = readRes.buffer;
 
       const sha256 = createHash('sha256').update(buf).digest('hex');
       const cached = db.getScannedDownload(sha256);
@@ -148,7 +194,13 @@ export function createDownloadsWatcher(options: DownloadsWatcherOptions) {
       }
 
       newScanned++;
-      const res = await scanBuffer(buf);
+      let res: YaraScanResult;
+      try {
+        res = await scanBuffer(buf);
+      } catch {
+        unknown++;
+        continue;
+      }
       const rules = res.matches.map((m) => m.rule);
       const record: ScannedDownloadRecord = {
         sha256,

@@ -22,6 +22,7 @@ export const NON_SUPPRESSIBLE_RULE_IDS = new Set<string>([
   '7a4c1e10-9a11-4f4e-9b11-156200100002', // Defender real-time disabled (5001)
   '7a4c1e10-9a11-4f4e-9b11-107000100004', // Event Log cleared (104/1102)
   'anti_forensics_log_reset',
+  'event_log_cleared_or_reset',
   'baseline_tampered',
 ]);
 
@@ -32,8 +33,8 @@ export function isNonSuppressibleAlert(candidate: {
   title?: string;
 }): boolean {
   if (candidate.source === 'defender_health') return true;
-  if (candidate.ruleId && NON_SUPPRESSIBLE_RULE_IDS.has(candidate.ruleId)) return true;
-  if (candidate.kind && NON_SUPPRESSIBLE_RULE_IDS.has(candidate.kind)) return true;
+  if (candidate.ruleId && NON_SUPPRESSIBLE_RULE_IDS.has(candidate.ruleId.trim().toLowerCase())) return true;
+  if (candidate.kind && NON_SUPPRESSIBLE_RULE_IDS.has(candidate.kind.trim().toLowerCase())) return true;
   return false;
 }
 
@@ -407,7 +408,13 @@ export class DefenderDatabase {
 
     if (existing) {
       const nextOcc = Number(existing.occurrences) + 1;
-      const nextStatus = existing.status === 'ack' ? 'open' : String(existing.status);
+      const nonSuppressible = isNonSuppressibleAlert({
+        source: input.source,
+        ruleId: typeof input.provenance.ruleId === 'string' ? input.provenance.ruleId : null,
+        kind: typeof input.provenance.kind === 'string' ? input.provenance.kind : null,
+        title: input.title,
+      });
+      const nextStatus = nonSuppressible || existing.status === 'ack' ? 'open' : String(existing.status);
       this.db
         .prepare(
           `UPDATE alerts

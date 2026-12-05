@@ -4,7 +4,21 @@ import { resolvePlaybookForAlert } from './playbooks.js';
 function defangText(input: string): string {
   return input
     .replace(/https?:\/\//gi, (m) => m.toLowerCase().replace('http', 'hxxp'))
-    .replace(/\b(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})\b/g, '$1[.]$2[.]$3[.]$4');
+    .replace(/\b(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})\b/g, '$1[.]$2[.]$3[.]$4')
+    .replace(/\b([a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)\.([a-z]{2,12})\b/gi, '$1[.]$2');
+}
+
+function defangValue(val: unknown): unknown {
+  if (typeof val === 'string') return defangText(val);
+  if (Array.isArray(val)) return val.map(defangValue);
+  if (val && typeof val === 'object') {
+    const out: Record<string, unknown> = {};
+    for (const [k, v] of Object.entries(val as Record<string, unknown>)) {
+      out[k] = defangValue(v);
+    }
+    return out;
+  }
+  return val;
 }
 
 function sanitizeMdCell(input: string): string {
@@ -26,7 +40,9 @@ export function buildForensicBundle(params: {
     application: 'cortana-defender',
     alert: {
       ...params.alert,
+      title: defangText(params.alert.title),
       summary: defangText(params.alert.summary),
+      provenance: defangValue(params.alert.provenance) as Record<string, unknown>,
     },
     playbook,
     hostSummary: {
@@ -79,9 +95,9 @@ export function renderForensicMarkdown(bundle: ForensicIncidentBundle): string {
     ``,
     `## Provenance (JSON Defanged)`,
     ``,
-    '```json',
-    defangText(JSON.stringify(alert.provenance, null, 2)),
-    '```',
+    '~~~~json',
+    defangText(JSON.stringify(alert.provenance, null, 2)).replace(/~{3,}/g, '~~'),
+    '~~~~',
     ``,
   ];
   return lines.join('\n');

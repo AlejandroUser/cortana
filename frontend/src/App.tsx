@@ -440,7 +440,7 @@ export function App() {
 
   const handleAlertAction = async (id: string, action: 'ack' | 'mute') => {
     try {
-      await apiPost(`/api/alerts/${id}/${action}`, {});
+      await apiPost(`/api/alerts/${encodeURIComponent(id)}/${action}`, {});
       await loadAlerts();
     } catch (e) {
       setAlertsError(e instanceof Error ? e.message : 'Error actualizando alerta.');
@@ -462,7 +462,7 @@ export function App() {
   const handleOpenPlaybook = async (alertId: string) => {
     setAlertsError('');
     try {
-      const res = await apiGet<{ alertId: string; playbook: PlaybookView }>(`/api/alerts/${alertId}/playbook`);
+      const res = await apiGet<{ alertId: string; playbook: PlaybookView }>(`/api/alerts/${encodeURIComponent(alertId)}/playbook`);
       setActivePlaybook(res);
     } catch (e) {
       setAlertsError(e instanceof Error ? e.message : 'No se pudo cargar el Playbook.');
@@ -472,7 +472,7 @@ export function App() {
   const handleExportAlert = async (alertId: string, format: 'md' | 'json') => {
     setAlertsError('');
     try {
-      const text = await apiGetText(`/api/alerts/${alertId}/export?format=${format}`);
+      const text = await apiGetText(`/api/alerts/${encodeURIComponent(alertId)}/export?format=${format}`);
       downloadTextFile(
         `cortana-incident-${alertId.slice(0, 8)}.${format}`,
         text,
@@ -505,7 +505,7 @@ export function App() {
   const handleDeleteAllowlist = async (id: string) => {
     setAlertsError('');
     try {
-      await apiDelete(`/api/allowlist/${id}?confirmed=true`);
+      await apiDelete(`/api/allowlist/${encodeURIComponent(id)}?confirmed=true`);
       await loadAlerts();
     } catch (e) {
       setAlertsError(e instanceof Error ? e.message : 'No se pudo revocar la regla Allowlist.');

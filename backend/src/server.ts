@@ -482,7 +482,24 @@ export function createDefenderApp(options: CreateDefenderAppOptions) {
   });
 
   api.post('/alerts/:id/mute', limitJsonPayload(1024), (c) => {
-    const updated = db.updateAlertStatus(c.req.param('id'), 'muted');
+    const existing = db.getAlert(c.req.param('id'));
+    if (!existing) return c.json({ error: 'Alerta no encontrada.' }, 404);
+    const prov = existing.provenance ?? {};
+    if (
+      isNonSuppressibleAlert({
+        source: existing.source,
+        ruleId: typeof prov.ruleId === 'string' ? prov.ruleId : null,
+        kind: typeof prov.kind === 'string' ? prov.kind : null,
+        title: existing.title,
+      })
+    ) {
+      db.recordAudit('local', 'alerts.mute', 'denied', `Non-suppressible alert id=${existing.id}`);
+      return c.json(
+        { error: 'Por seguridad Zero-Trust no se permite silenciar alertas críticas de Defender, anti-forense ni integridad de línea base.' },
+        400,
+      );
+    }
+    const updated = db.updateAlertStatus(existing.id, 'muted');
     if (!updated) return c.json({ error: 'Alerta no encontrada.' }, 404);
     db.recordAudit('local', 'alerts.mute', 'ok', `id=${updated.id}`);
     return c.json({ alert: updated });
@@ -542,6 +559,10 @@ export function createDefenderApp(options: CreateDefenderAppOptions) {
       expiresAt = new Date(Date.now() + days * 24 * 60 * 60 * 1000).toISOString();
     }
 
+    if (db.listAllowlistRules().length >= 200) {
+      return c.json({ error: 'Se alcanzó el límite máximo de 200 reglas de Allowlist.' }, 400);
+    }
+
     const rule = db.createAllowlistRule({
       id: randomUUID(),
       source,
@@ -593,44 +614,49 @@ export function createDefenderApp(options: CreateDefenderAppOptions) {
   );
 
   api.post('/detection/downloads/scan-now', limitJsonPayload(1024), async (c) => {
-    const summary = await downloadsWatcher.scanDownloads();
-    let alertsCreated = 0;
-    for (const f of summary.findings) {
-      const title = `Descarga sospechosa detectada por YARA-X: ${f.filename}`;
-      const desc = `Reglas: ${f.rules.join(', ')} · SHA-256: ${f.sha256.slice(0, 16)}… · ${f.sizeBytes} bytes`;
-      const suppressed = db.matchAllowlistRule({
-        source: 'downloads_yara',
-        title,
-        summary: desc,
-        key: f.sha256,
-      });
-      if (suppressed) continue;
-      const fp = createHash('sha256').update(`downloads_yara|${f.sha256}`).digest('hex').slice(0, 32);
-      const up = db.upsertAlert({
-        id: randomUUID(),
-        fingerprint: fp,
-        severity: 'high',
-        source: 'downloads_yara',
-        title,
-        summary: desc,
-        provenance: {
-          filename: f.filename,
-          sha256: f.sha256,
-          sizeBytes: f.sizeBytes,
-          rules: f.rules,
-          directory: summary.directory,
-        },
-        seenAt: summary.scannedAt,
-      });
-      if (up.isNew) alertsCreated++;
+    try {
+      const summary = await downloadsWatcher.scanDownloads();
+      let alertsCreated = 0;
+      for (const f of summary.findings) {
+        const title = `Descarga sospechosa detectada por YARA-X: ${f.filename}`;
+        const desc = `Reglas: ${f.rules.join(', ')} · SHA-256: ${f.sha256.slice(0, 16)}… · ${f.sizeBytes} bytes`;
+        const suppressed = db.matchAllowlistRule({
+          source: 'downloads_yara',
+          title,
+          summary: desc,
+          key: f.sha256,
+        });
+        if (suppressed) continue;
+        const fp = createHash('sha256').update(`downloads_yara|${f.sha256}`).digest('hex').slice(0, 32);
+        const up = db.upsertAlert({
+          id: randomUUID(),
+          fingerprint: fp,
+          severity: 'high',
+          source: 'downloads_yara',
+          title,
+          summary: desc,
+          provenance: {
+            filename: f.filename,
+            sha256: f.sha256,
+            sizeBytes: f.sizeBytes,
+            rules: f.rules,
+            directory: summary.directory,
+          },
+          seenAt: summary.scannedAt,
+        });
+        if (up.isNew) alertsCreated++;
+      }
+      db.recordAudit(
+        'local',
+        'detection.downloads_scan',
+        'ok',
+        `newScanned=${summary.newScanned} matches=${summary.matches} alerts=${alertsCreated} oversized=${summary.oversizedSkipped}`,
+      );
+      return c.json({ ...summary, alertsCreated, items: db.listScannedDownloads(30) });
+    } catch (err) {
+      const status = (err as { status?: number })?.status ?? 503;
+      return c.json({ error: err instanceof Error ? err.message : 'Error escaneando Descargas.' }, status as 409 | 503);
     }
-    db.recordAudit(
-      'local',
-      'detection.downloads_scan',
-      'ok',
-      `newScanned=${summary.newScanned} matches=${summary.matches} alerts=${alertsCreated} oversized=${summary.oversizedSkipped}`,
-    );
-    return c.json({ ...summary, alertsCreated, items: db.listScannedDownloads(30) });
   });
 
   // 8. Immutable Audit Log
