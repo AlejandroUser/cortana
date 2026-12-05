@@ -248,7 +248,27 @@ export interface AiExplanationResult {
 
 export type AlertStatus = 'open' | 'ack' | 'muted';
 export type AlertSeverity = 'critical' | 'high' | 'medium' | 'low';
-export type AlertSource = 'sigma_events' | 'drift' | 'defender_health';
+export type AlertSource = 'sigma_events' | 'drift' | 'defender_health' | 'downloads_yara';
+
+export interface ScannedDownloadRecord {
+  sha256: string;
+  filename: string;
+  sizeBytes: number;
+  status: 'match' | 'no_match' | 'unknown' | 'skipped_oversized';
+  rules: string[];
+  scannedAt: string;
+}
+
+export interface DownloadsScanSummary {
+  scannedAt: string;
+  directory: string;
+  available: boolean;
+  newScanned: number;
+  matches: number;
+  oversizedSkipped: number;
+  unknown: number;
+  findings: ScannedDownloadRecord[];
+}
 
 export interface AlertRecord {
   id: string;

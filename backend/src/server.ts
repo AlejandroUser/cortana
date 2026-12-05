@@ -1,4 +1,4 @@
-import { randomBytes, randomUUID } from 'node:crypto';
+import { randomBytes, randomUUID, createHash } from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { Hono } from 'hono';
@@ -12,6 +12,7 @@ import { createThreatRadar } from './radar/threat-radar.js';
 import { createThreatIntelService, type ThreatIntelConfig } from './radar/threat-intel.js';
 import { createSigmaRunner } from './detection/sigma-runner.js';
 import { createYaraRunner } from './detection/yara-runner.js';
+import { createDownloadsWatcher } from './detection/downloads-watcher.js';
 import { runPurpleBenchmark } from './detection/benchmark-runner.js';
 import { createEventHunter } from './detection/event-hunter.js';
 import { createLocalAiExplainer, type LocalAiConfig } from './ai/local-explainer.js';
@@ -38,6 +39,7 @@ export interface CreateDefenderAppOptions {
   collectEventsOverride?: () => Promise<{ collectedAt: string; channels: CollectedChannelResult[] }>;
   tiConfigOverride?: ThreatIntelConfig;
   aiConfigOverride?: LocalAiConfig;
+  downloadsDirOverride?: string;
   watchdogIntervalMs?: number;
   expectedPort?: number;
 }
@@ -63,11 +65,18 @@ export function createDefenderApp(options: CreateDefenderAppOptions) {
     fetcher: options.fetcher,
     configOverride: options.aiConfigOverride,
   });
+  const downloadsWatcher = createDownloadsWatcher({
+    db,
+    scanBuffer: (buf) => yara.scanBuffer(buf),
+    downloadsDir: options.downloadsDirOverride,
+  });
   const isWindows = process.platform === 'win32' || Boolean(options.telemetry) || Boolean(options.collectEventsOverride);
+  const enableDownloadsInWatchdog = options.dbPath !== ':memory:' || Boolean(options.downloadsDirOverride);
   const watchdog = createWatchdog({
     db,
     telemetry,
     runEventHunt: () => eventHunter.hunt(),
+    scanDownloads: enableDownloadsInWatchdog ? () => downloadsWatcher.scanDownloads() : undefined,
     isWindows,
     intervalMs: options.watchdogIntervalMs,
   });
@@ -81,7 +90,7 @@ export function createDefenderApp(options: CreateDefenderAppOptions) {
     const counts = db.getAlertCounts();
     return c.json({
       application: 'cortana-defender',
-      version: '2.1.0',
+      version: '2.2.0',
       mode: 'local-zero-trust',
       windowsTelemetryAvailable: isWindows,
       sigmaEngineAvailable: fs.existsSync(path.join(projectRoot, 'backend', 'src', 'detection', 'python', 'campana_blue.py')),
@@ -500,7 +509,7 @@ export function createDefenderApp(options: CreateDefenderAppOptions) {
     const pattern = typeof body.pattern === 'string' ? body.pattern.trim() : '';
     const reason = typeof body.reason === 'string' ? body.reason.trim() : '';
 
-    if (!['sigma_events', 'drift', 'defender_health'].includes(source)) {
+    if (!['sigma_events', 'drift', 'defender_health', 'downloads_yara'].includes(source)) {
       return c.json({ error: 'Origen de alerta no válido.' }, 400);
     }
     if (!['ruleId', 'title', 'summary_contains', 'key'].includes(matchField)) {
@@ -573,6 +582,55 @@ export function createDefenderApp(options: CreateDefenderAppOptions) {
     const body = c.get('jsonBody') as { paused?: boolean };
     const next = typeof body.paused === 'boolean' ? body.paused : !watchdog.getStatus().paused;
     return c.json(watchdog.setPaused(next));
+  });
+
+  // 7c. Passive Read-Only Downloads YARA-X Watcher (v2.2)
+  api.get('/detection/downloads', (c) =>
+    c.json({
+      directory: downloadsWatcher.getDirectory(),
+      items: db.listScannedDownloads(30),
+    }),
+  );
+
+  api.post('/detection/downloads/scan-now', limitJsonPayload(1024), async (c) => {
+    const summary = await downloadsWatcher.scanDownloads();
+    let alertsCreated = 0;
+    for (const f of summary.findings) {
+      const title = `Descarga sospechosa detectada por YARA-X: ${f.filename}`;
+      const desc = `Reglas: ${f.rules.join(', ')} · SHA-256: ${f.sha256.slice(0, 16)}… · ${f.sizeBytes} bytes`;
+      const suppressed = db.matchAllowlistRule({
+        source: 'downloads_yara',
+        title,
+        summary: desc,
+        key: f.sha256,
+      });
+      if (suppressed) continue;
+      const fp = createHash('sha256').update(`downloads_yara|${f.sha256}`).digest('hex').slice(0, 32);
+      const up = db.upsertAlert({
+        id: randomUUID(),
+        fingerprint: fp,
+        severity: 'high',
+        source: 'downloads_yara',
+        title,
+        summary: desc,
+        provenance: {
+          filename: f.filename,
+          sha256: f.sha256,
+          sizeBytes: f.sizeBytes,
+          rules: f.rules,
+          directory: summary.directory,
+        },
+        seenAt: summary.scannedAt,
+      });
+      if (up.isNew) alertsCreated++;
+    }
+    db.recordAudit(
+      'local',
+      'detection.downloads_scan',
+      'ok',
+      `newScanned=${summary.newScanned} matches=${summary.matches} alerts=${alertsCreated} oversized=${summary.oversizedSkipped}`,
+    );
+    return c.json({ ...summary, alertsCreated, items: db.listScannedDownloads(30) });
   });
 
   // 8. Immutable Audit Log

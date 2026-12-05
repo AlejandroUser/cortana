@@ -691,7 +691,7 @@ test('Watchdog & Alert Inbox v2.0: deduplica alertas por fingerprint, soporta ac
     assert.equal(listData.items[0]?.occurrences, 2);
 
     const health1 = (await (await makeReq(app, '/api/health')).json()) as { version: string; openHighAlerts: number };
-    assert.equal(health1.version, '2.1.0');
+    assert.equal(health1.version, '2.2.0');
     assert.equal(health1.openHighAlerts, 1);
 
     // Ack reduce openHighAlerts a 0
@@ -893,5 +893,70 @@ test('Respuesta Guiada, Allowlist Auditable & Exportación Forense v2.1', async 
     assert.equal(delOk.status, 200);
   } finally {
     close();
+  }
+});
+
+test('Vigilancia Pasiva de Descargas YARA-X v2.2: escanea solo lectura, deduplica SHA-256, alerta y resuelve Playbook', async () => {
+  const fs = await import('node:fs');
+  const os = await import('node:os');
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'cortana-dl-test-'));
+  try {
+    fs.writeFileSync(path.join(tmpDir, 'benign.ps1'), 'Write-Output "hola mundo"\n', 'utf8');
+    fs.writeFileSync(
+      path.join(tmpDir, 'suspicious.ps1'),
+      'powershell -EncodedCommand SQBFAFgA\n[System.Convert]::FromBase64String("QUJD")\n',
+      'utf8',
+    );
+    fs.writeFileSync(path.join(tmpDir, 'ignored.txt'), 'not a watched extension', 'utf8');
+
+    const { app, token, close } = createDefenderApp({
+      projectRoot,
+      dbPath: ':memory:',
+      downloadsDirOverride: tmpDir,
+    });
+    try {
+      const scan1 = await makeReq(app, '/api/detection/downloads/scan-now', {
+        method: 'POST',
+        headers: { 'x-cortana-token': token, 'content-type': 'application/json' },
+        body: '{}',
+      });
+      assert.equal(scan1.status, 200);
+      const d1 = (await scan1.json()) as {
+        available: boolean;
+        newScanned: number;
+        matches: number;
+        alertsCreated: number;
+        items: Array<{ filename: string; status: string }>;
+      };
+      assert.equal(d1.available, true);
+      assert.equal(d1.newScanned, 2);
+      assert.equal(d1.matches, 1);
+      assert.equal(d1.alertsCreated, 1);
+
+      // Segundo escaneo sin archivos nuevos -> deduplicado por SHA-256 (0 nuevos)
+      const scan2 = await makeReq(app, '/api/detection/downloads/scan-now', {
+        method: 'POST',
+        headers: { 'x-cortana-token': token, 'content-type': 'application/json' },
+        body: '{}',
+      });
+      const d2 = (await scan2.json()) as { newScanned: number; alertsCreated: number };
+      assert.equal(d2.newScanned, 0);
+      assert.equal(d2.alertsCreated, 0);
+
+      // Alerta creada en Alert Inbox con Playbook pb-downloads-yara
+      const alRes = await makeReq(app, '/api/alerts?status=open', { headers: { 'x-cortana-token': token } });
+      const alData = (await alRes.json()) as { items: Array<{ id: string; source: string }> };
+      const dlAlert = alData.items.find((a) => a.source === 'downloads_yara');
+      assert.ok(dlAlert, 'Debe existir alerta downloads_yara');
+
+      const pbRes = await makeReq(app, `/api/alerts/${dlAlert.id}/playbook`, { headers: { 'x-cortana-token': token } });
+      assert.equal(pbRes.status, 200);
+      const pbData = (await pbRes.json()) as { playbook: { id: string } };
+      assert.equal(pbData.playbook.id, 'pb-downloads-yara');
+    } finally {
+      close();
+    }
+  } finally {
+    fs.rmSync(tmpDir, { recursive: true, force: true });
   }
 });

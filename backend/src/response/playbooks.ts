@@ -166,6 +166,31 @@ export function resolvePlaybookForAlert(alert: AlertRecord): PlaybookDefinition 
     };
   }
 
+  if (alert.source === 'downloads_yara') {
+    const filename = typeof prov.filename === 'string' ? prov.filename : 'archivo descargado';
+    const sha256 = typeof prov.sha256 === 'string' ? prov.sha256 : 'n/a';
+    return {
+      id: 'pb-downloads-yara',
+      title: 'Playbook: Archivo Sospechoso en Descargas (YARA-X)',
+      severityGuidance: 'ALTO — NO ejecutar ni abrir el archivo hasta verificar su origen.',
+      mitreTags: ['attack.initial_access', 'attack.execution'],
+      whyItMatters:
+        'El vigilante pasivo de Descargas detectó firmas estáticas YARA-X (ofuscación, macros, HTML smuggling o LOLBins) en un archivo recién descargado en solo lectura.',
+      verificationSteps: [
+        `NO hagas doble clic sobre "${filename}". Verifica primero si iniciaste tú esa descarga desde una fuente confiable.`,
+        `Consulta el hash SHA-256 (${sha256.slice(0, 16)}…) en Forense Correo -> Threat Intel (opt-in) si tienes VirusTotal configurado.`,
+        'Revisa en Salud Defender si Microsoft Defender registró algún evento de cuarentena relacionado.',
+      ],
+      containmentSteps: [
+        'Si NO reconoces el archivo o su origen es dudoso: elimínalo directamente (Shift+Supr) y vacía la Papelera.',
+        'Lanza un Escaneo Rápido desde Salud Defender (con confirmación explícita) si sospechas que pudo ejecutarse.',
+        'Si es una herramienta legítima que descargaste conscientemente, puedes marcar Ack o crear una Allowlist específica.',
+      ],
+      closureCriteria: 'Archivo eliminado/cuarentenado o verificado como legítimo.',
+      allowlistAllowed,
+    };
+  }
+
   return {
     id: 'pb-generic-alert',
     title: 'Playbook: Investigación General de Alerta SOC',

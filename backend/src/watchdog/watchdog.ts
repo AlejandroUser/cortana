@@ -1,5 +1,5 @@
 import { createHash, randomUUID } from 'node:crypto';
-import type { BaselineSnapshot, EventHuntReport, WatchdogStatus } from '../contracts/types.js';
+import type { BaselineSnapshot, DownloadsScanSummary, EventHuntReport, WatchdogStatus } from '../contracts/types.js';
 import type { DefenderDatabase } from '../storage/db.js';
 import type { TelemetryService } from '../telemetry/defender.js';
 import { computeDrift } from '../telemetry/baseline-drift.js';
@@ -22,12 +22,13 @@ export interface WatchdogOptions {
   db: DefenderDatabase;
   telemetry: TelemetryService;
   runEventHunt: () => Promise<EventHuntReport>;
+  scanDownloads?: () => Promise<DownloadsScanSummary>;
   isWindows: boolean;
   intervalMs?: number;
 }
 
 export function createWatchdog(options: WatchdogOptions) {
-  const { db, telemetry, runEventHunt, isWindows } = options;
+  const { db, telemetry, runEventHunt, scanDownloads, isWindows } = options;
   const intervalMs = Math.max(30_000, options.intervalMs ?? 5 * 60_000);
 
   let timer: NodeJS.Timeout | null = null;
@@ -178,6 +179,48 @@ export function createWatchdog(options: WatchdogOptions) {
       } catch (err) {
         hadError = true;
         errors.push(err instanceof Error ? err.message : 'Error leyendo telemetría/drift');
+      }
+
+      // 3. Passive Read-Only Downloads YARA-X Watcher (v2.2)
+      if (scanDownloads) {
+        try {
+          const dl = await scanDownloads();
+          for (const f of dl.findings) {
+            const title = `Descarga sospechosa detectada por YARA-X: ${f.filename}`;
+            const summary = `Reglas: ${f.rules.join(', ')} · SHA-256: ${f.sha256.slice(0, 16)}… · ${f.sizeBytes} bytes`;
+            const suppressedBy = db.matchAllowlistRule({
+              source: 'downloads_yara',
+              title,
+              summary,
+              key: f.sha256,
+            });
+            if (suppressedBy) {
+              suppressed++;
+              continue;
+            }
+            totalAlerts++;
+            const res = db.upsertAlert({
+              id: randomUUID(),
+              fingerprint: fp(['downloads_yara', f.sha256]),
+              severity: 'high',
+              source: 'downloads_yara',
+              title,
+              summary,
+              provenance: {
+                filename: f.filename,
+                sha256: f.sha256,
+                sizeBytes: f.sizeBytes,
+                rules: f.rules,
+                directory: dl.directory,
+              },
+              seenAt,
+            });
+            if (res.isNew) newAlerts++;
+          }
+        } catch (err) {
+          hadError = true;
+          errors.push(err instanceof Error ? err.message : 'Error vigilando carpeta Descargas');
+        }
       }
 
       lastRunAt = seenAt;

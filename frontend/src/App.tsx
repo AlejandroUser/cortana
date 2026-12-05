@@ -202,7 +202,7 @@ interface PlaybookView {
 
 interface AllowlistRuleView {
   id: string;
-  source: 'sigma_events' | 'drift' | 'defender_health';
+  source: 'sigma_events' | 'drift' | 'defender_health' | 'downloads_yara';
   matchField: 'ruleId' | 'title' | 'summary_contains' | 'key';
   pattern: string;
   reason: string;
@@ -211,6 +211,15 @@ interface AllowlistRuleView {
   enabled: boolean;
   hitCount: number;
   lastHitAt: string | null;
+}
+
+interface ScannedDownloadView {
+  sha256: string;
+  filename: string;
+  sizeBytes: number;
+  status: 'match' | 'no_match' | 'unknown' | 'skipped_oversized';
+  rules: string[];
+  scannedAt: string;
 }
 
 const fmtBool = (v: boolean | null | undefined) => (v === true ? 'Activo' : v === false ? 'Inactivo' : 'Desconocido');
@@ -244,13 +253,15 @@ export function App() {
   const [activePlaybook, setActivePlaybook] = useState<{ alertId: string; playbook: PlaybookView } | null>(null);
   const [allowlist, setAllowlist] = useState<AllowlistRuleView[]>([]);
   const [allowDraft, setAllowDraft] = useState<{
-    source: 'sigma_events' | 'drift' | 'defender_health';
+    source: 'sigma_events' | 'drift' | 'defender_health' | 'downloads_yara';
     matchField: 'ruleId' | 'title' | 'summary_contains' | 'key';
     pattern: string;
     reason: string;
     expiresDays: number;
   } | null>(null);
   const [confirmBulkAck, setConfirmBulkAck] = useState(false);
+  const [downloadsInfo, setDownloadsInfo] = useState<{ directory: string; items: ScannedDownloadView[]; lastMsg?: string } | null>(null);
+  const [scanningDownloads, setScanningDownloads] = useState(false);
   const [status, setStatus] = useState<DefenderStatus | null>(null);
   const [posture, setPosture] = useState<EndpointPosture | null>(null);
   const [scanMsg, setScanMsg] = useState<string>('');
@@ -334,20 +345,47 @@ export function App() {
   const loadDetection = useCallback(async () => {
     setDetectionError('');
     try {
-      const [j, a, bm, eh] = await Promise.all([
+      const [j, a, bm, eh, dl] = await Promise.all([
         apiGet<{ items: DetectionJob[] }>('/api/detection/jobs'),
         apiGet<{ items: AuditEntry[] }>('/api/audit'),
         apiGet<{ latest: BenchmarkReportView | null }>('/api/detection/benchmark').catch(() => ({ latest: null })),
         apiGet<{ latest: EventHuntReportView | null }>('/api/detection/events').catch(() => ({ latest: null })),
+        apiGet<{ directory: string; items: ScannedDownloadView[] }>('/api/detection/downloads').catch(() => null),
       ]);
       setJobs(j.items);
       setAudit(a.items);
       setBenchmark(bm.latest);
       setEventHunt(eh.latest);
+      if (dl) setDownloadsInfo(dl);
     } catch (e) {
       setDetectionError(e instanceof Error ? e.message : 'No se pudo cargar historial de detección/auditoría.');
     }
   }, []);
+
+  const handleScanDownloads = async () => {
+    setScanningDownloads(true);
+    setDetectionError('');
+    try {
+      const res = await apiPost<{
+        directory: string;
+        newScanned: number;
+        matches: number;
+        oversizedSkipped: number;
+        alertsCreated: number;
+        items: ScannedDownloadView[];
+      }>('/api/detection/downloads/scan-now', {});
+      setDownloadsInfo({
+        directory: res.directory,
+        items: res.items,
+        lastMsg: `Escaneados: ${res.newScanned} nuevos · Coincidencias: ${res.matches} · Alertas: ${res.alertsCreated} · >2MiB omitidos: ${res.oversizedSkipped}`,
+      });
+      await loadAlerts();
+    } catch (e) {
+      setDetectionError(e instanceof Error ? e.message : 'Error escaneando Descargas.');
+    } finally {
+      setScanningDownloads(false);
+    }
+  };
 
   const loadAlerts = useCallback(async () => {
     setAlertsError('');
@@ -660,7 +698,7 @@ export function App() {
     <div className="soc-shell">
       <header className="soc-header">
         <div>
-          <span className="soc-badge">ZERO-TRUST LOCAL · v2.1</span>
+          <span className="soc-badge">ZERO-TRUST LOCAL · v2.2</span>
           <h1>Cortana Defender · SOC</h1>
         </div>
         <nav className="soc-nav" aria-label="Secciones SOC">
@@ -851,7 +889,7 @@ export function App() {
                             className="btn-secondary"
                             onClick={() =>
                               setAllowDraft({
-                                source: al.source as 'sigma_events' | 'drift' | 'defender_health',
+                                source: al.source as 'sigma_events' | 'drift' | 'defender_health' | 'downloads_yara',
                                 matchField: 'summary_contains',
                                 pattern: al.summary.slice(0, 60).trim(),
                                 reason: '',
@@ -1272,6 +1310,35 @@ export function App() {
                   )}
                 </div>
               )}
+
+              <div className="action-box">
+                <div className="card-head">
+                  <h3>Vigilancia Pasiva de Descargas (YARA-X)</h3>
+                  <button className="btn-primary" onClick={() => void handleScanDownloads()} disabled={scanningDownloads}>
+                    {scanningDownloads ? 'Escaneando…' : 'Escanear Descargas Ahora'}
+                  </button>
+                </div>
+                <p className="muted">
+                  Solo lectura en memoria (≤ 2 MiB, sin seguir symlinks ni ejecutar archivos). Carpeta:{' '}
+                  <span className="mono">{downloadsInfo?.directory ?? '~/Downloads'}</span>
+                </p>
+                {downloadsInfo?.lastMsg && <p className="muted">{downloadsInfo.lastMsg}</p>}
+                {downloadsInfo && downloadsInfo.items.length > 0 && (
+                  <div className="scroll-list">
+                    {downloadsInfo.items.slice(0, 10).map((d) => (
+                      <div key={d.sha256} className="list-row">
+                        <span className={`risk-pill ${d.status === 'match' ? 'risk-alto' : 'risk-bajo'}`}>
+                          {d.status.toUpperCase()}
+                        </span>
+                        <div className="mono">
+                          <strong>{d.filename}</strong> ({d.sizeBytes} B)
+                          {d.rules.length > 0 ? ` · Reglas: ${d.rules.join(', ')}` : ''}
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
 
               <div className="action-box">
                 <div className="card-head">

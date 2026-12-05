@@ -15,6 +15,7 @@ import type {
   EventCursorRecord,
   EventHuntReport,
   MailAnalysisResult,
+  ScannedDownloadRecord,
 } from '../contracts/types.js';
 
 export const NON_SUPPRESSIBLE_RULE_IDS = new Set<string>([
@@ -151,6 +152,15 @@ export class DefenderDatabase {
         enabled INTEGER NOT NULL DEFAULT 1,
         hit_count INTEGER NOT NULL DEFAULT 0,
         last_hit_at TEXT
+      );
+
+      CREATE TABLE IF NOT EXISTS scanned_downloads (
+        sha256 TEXT PRIMARY KEY,
+        filename TEXT NOT NULL,
+        size_bytes INTEGER NOT NULL,
+        status TEXT NOT NULL,
+        rules_json TEXT NOT NULL,
+        scanned_at TEXT NOT NULL
       );
     `);
   }
@@ -587,6 +597,51 @@ export class DefenderDatabase {
       lastSeenAt: String(row.last_seen_at),
       occurrences: Number(row.occurrences),
     };
+  }
+
+  public getScannedDownload(sha256: string): ScannedDownloadRecord | null {
+    const row = this.db
+      .prepare('SELECT sha256, filename, size_bytes, status, rules_json, scanned_at FROM scanned_downloads WHERE sha256 = ?')
+      .get(sha256) as Record<string, unknown> | undefined;
+    if (!row) return null;
+    return {
+      sha256: String(row.sha256),
+      filename: String(row.filename),
+      sizeBytes: Number(row.size_bytes),
+      status: row.status as ScannedDownloadRecord['status'],
+      rules: JSON.parse(String(row.rules_json)) as string[],
+      scannedAt: String(row.scanned_at),
+    };
+  }
+
+  public saveScannedDownload(rec: ScannedDownloadRecord): void {
+    this.db
+      .prepare(
+        `INSERT OR REPLACE INTO scanned_downloads (sha256, filename, size_bytes, status, rules_json, scanned_at)
+         VALUES (?, ?, ?, ?, ?, ?)`,
+      )
+      .run(rec.sha256, rec.filename, rec.sizeBytes, rec.status, JSON.stringify(rec.rules), rec.scannedAt);
+    this.db
+      .prepare(
+        `DELETE FROM scanned_downloads WHERE sha256 NOT IN (
+           SELECT sha256 FROM scanned_downloads ORDER BY scanned_at DESC LIMIT 200
+         )`,
+      )
+      .run();
+  }
+
+  public listScannedDownloads(limit = 30): ScannedDownloadRecord[] {
+    const rows = this.db
+      .prepare('SELECT sha256, filename, size_bytes, status, rules_json, scanned_at FROM scanned_downloads ORDER BY scanned_at DESC LIMIT ?')
+      .all(Math.max(1, Math.min(limit, 100))) as Array<Record<string, unknown>>;
+    return rows.map((row) => ({
+      sha256: String(row.sha256),
+      filename: String(row.filename),
+      sizeBytes: Number(row.size_bytes),
+      status: row.status as ScannedDownloadRecord['status'],
+      rules: JSON.parse(String(row.rules_json)) as string[],
+      scannedAt: String(row.scanned_at),
+    }));
   }
 
   public close(): void {
