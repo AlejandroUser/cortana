@@ -14,6 +14,7 @@ export interface MobileGatewayOptions {
   sessionMs?: number;
   codeMs?: number;
   deviceFile?: string;
+  onOtpRedeemed?: () => void;
 }
 
 interface ActiveSession {
@@ -141,6 +142,11 @@ export function createMobileGateway(options: MobileGatewayOptions): http.Server 
           'Set-Cookie',
           `__Host-cortana-mobile=${id}; Secure; HttpOnly; SameSite=Strict; Path=/; Max-Age=${Math.floor(sessionMs / 1000)}`,
         );
+        try {
+          options.onOtpRedeemed?.();
+        } catch {
+          /* ignore */
+        }
         res.writeHead(303, { Location: '/' });
         return res.end();
       }
@@ -251,12 +257,6 @@ if (process.argv[1] && path.resolve(process.argv[1]) === path.resolve(new URL(im
   const configPath = path.join(root, '.local/mobile/config.json');
   const config = JSON.parse(fs.readFileSync(configPath, 'utf8')) as { hostname: string; login: string };
   const code = randomBytes(16).toString('hex');
-  const gateway = createMobileGateway({
-    ...config,
-    code,
-    sessionMs: 24 * 60 * 60 * 1000,
-    deviceFile: path.join(root, '.local/mobile/devices.sqlite'),
-  });
   const accessFile = path.join(root, '.local/mobile/acceso.txt');
   const clearAccessFile = () => {
     try {
@@ -265,6 +265,13 @@ if (process.argv[1] && path.resolve(process.argv[1]) === path.resolve(new URL(im
       /* ignore */
     }
   };
+  const gateway = createMobileGateway({
+    ...config,
+    code,
+    sessionMs: 24 * 60 * 60 * 1000,
+    deviceFile: path.join(root, '.local/mobile/devices.sqlite'),
+    onOtpRedeemed: clearAccessFile,
+  });
   gateway.listen(4318, '127.0.0.1', () => {
     fs.writeFileSync(
       accessFile,
@@ -275,8 +282,10 @@ if (process.argv[1] && path.resolve(process.argv[1]) === path.resolve(new URL(im
     console.log('Cortana Defender Mobile Gateway escuchando en http://127.0.0.1:4318 (sesión 24h)');
   });
   gateway.on('close', clearAccessFile);
-  process.on('SIGINT', () => {
+  const cleanupExit = () => {
     clearAccessFile();
     process.exit(0);
-  });
+  };
+  process.on('SIGINT', cleanupExit);
+  process.on('SIGTERM', cleanupExit);
 }

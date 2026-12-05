@@ -260,6 +260,7 @@ export function App() {
     expiresDays: number;
   } | null>(null);
   const [confirmBulkAck, setConfirmBulkAck] = useState(false);
+  const [confirmRevokeId, setConfirmRevokeId] = useState<string | null>(null);
   const [downloadsInfo, setDownloadsInfo] = useState<{ directory: string; items: ScannedDownloadView[]; lastMsg?: string } | null>(null);
   const [scanningDownloads, setScanningDownloads] = useState(false);
   const [status, setStatus] = useState<DefenderStatus | null>(null);
@@ -934,9 +935,26 @@ export function App() {
                           Motivo: {r.reason} · Impactos: {r.hitCount} · Expira: {r.expiresAt ? r.expiresAt.slice(0, 10) : 'nunca'}
                         </div>
                       </div>
-                      <button className="btn-secondary" onClick={() => void handleDeleteAllowlist(r.id)}>
-                        Revocar
-                      </button>
+                      {confirmRevokeId === r.id ? (
+                        <div className="soc-nav">
+                          <button
+                            className="btn-primary"
+                            onClick={() => {
+                              setConfirmRevokeId(null);
+                              void handleDeleteAllowlist(r.id);
+                            }}
+                          >
+                            Confirmar revocar
+                          </button>
+                          <button className="btn-secondary" onClick={() => setConfirmRevokeId(null)}>
+                            Cancelar
+                          </button>
+                        </div>
+                      ) : (
+                        <button className="btn-secondary" onClick={() => setConfirmRevokeId(r.id)}>
+                          Revocar
+                        </button>
+                      )}
                     </div>
                   ))}
                 </div>

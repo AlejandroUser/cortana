@@ -1,6 +1,6 @@
 {
   "name": "cortana-defender-backend",
-  "version": "2.2.0",
+  "version": "2.2.2",
   "private": true,
   "type": "module",
   "description": "Cortana Defender v1.0 — Backend Zero-Trust local-first de ciberseguridad defensiva",

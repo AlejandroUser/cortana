@@ -28,6 +28,8 @@ interface SigmaEvalResponse {
   }>;
 }
 
+import { resolvePythonExecutable } from './python-bin.js';
+
 export interface EventHunterOptions {
   projectRoot: string;
   db: DefenderDatabase;
@@ -39,7 +41,7 @@ export interface EventHunterOptions {
 export function createEventHunter({
   projectRoot,
   db,
-  pythonBin = 'python',
+  pythonBin = resolvePythonExecutable(),
   collectOverride,
   evaluateOverride,
 }: EventHunterOptions) {

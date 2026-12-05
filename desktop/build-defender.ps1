@@ -3,6 +3,7 @@ $root = Split-Path -Parent $PSScriptRoot
 $output = Join-Path $root '.local\desktop'
 $sdk = Join-Path $output 'sdk'
 $version = '1.0.2903.40'
+$expectedNupkgSha256 = 'EF128016DD1E51C59178C827ED5B8AA3322C57AFA8675D930F8109505542AD74'
 New-Item -ItemType Directory -Force -Path $output | Out-Null
 
 $core = Join-Path $sdk 'lib\net462\Microsoft.Web.WebView2.Core.dll'
@@ -10,6 +11,11 @@ if (-not (Test-Path $core)) {
     Write-Host "Descargando Microsoft.Web.WebView2 SDK $version..." -ForegroundColor Cyan
     $archive = Join-Path $output 'sdk.zip'
     Invoke-WebRequest "https://api.nuget.org/v3-flatcontainer/microsoft.web.webview2/$version/microsoft.web.webview2.$version.nupkg" -OutFile $archive
+    $actualHash = (Get-FileHash -LiteralPath $archive -Algorithm SHA256).Hash
+    if ($actualHash -ne $expectedNupkgSha256) {
+        Remove-Item -Force $archive -ErrorAction SilentlyContinue
+        throw "SHA-256 inválido para WebView2 nupkg: esperado=$expectedNupkgSha256 actual=$actualHash"
+    }
     Expand-Archive -LiteralPath $archive -DestinationPath $sdk -Force
     Remove-Item -Force $archive -ErrorAction SilentlyContinue
 }

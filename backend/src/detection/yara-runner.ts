@@ -2,6 +2,7 @@ import { spawn } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
 import type { YaraScanResult } from '../contracts/types.js';
+import { resolvePythonExecutable } from './python-bin.js';
 
 const MAX_INPUT_BYTES = 2 * 1024 * 1024;
 const MAX_OUTPUT_BYTES = 512 * 1024;
@@ -12,7 +13,7 @@ export interface YaraRunnerOptions {
   scanOverride?: (data: Buffer) => Promise<YaraScanResult>;
 }
 
-export function createYaraRunner({ projectRoot, pythonBin = 'python', scanOverride }: YaraRunnerOptions) {
+export function createYaraRunner({ projectRoot, pythonBin = resolvePythonExecutable(), scanOverride }: YaraRunnerOptions) {
   const pyDir = path.join(projectRoot, 'backend', 'src', 'detection', 'python');
   const scriptPath = path.join(pyDir, 'yara_scanner.py');
   const localPackages = path.join(projectRoot, '.local', 'blue-tools', 'python-packages');

@@ -4,6 +4,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import type { DetectionJobRecord } from '../contracts/types.js';
 import type { DefenderDatabase } from '../storage/db.js';
+import { resolvePythonExecutable } from './python-bin.js';
 
 const UUID_RE = /^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i;
 
@@ -14,7 +15,7 @@ export interface SigmaRunnerOptions {
   runWorker?: () => Promise<Record<string, unknown>>;
 }
 
-export function createSigmaRunner({ projectRoot, db, pythonBin = 'python', runWorker }: SigmaRunnerOptions) {
+export function createSigmaRunner({ projectRoot, db, pythonBin = resolvePythonExecutable(), runWorker }: SigmaRunnerOptions) {
   const pyDir = path.join(projectRoot, 'backend', 'src', 'detection', 'python');
   const scriptPath = path.join(pyDir, 'campana_blue.py');
   const localPackages = path.join(projectRoot, '.local', 'blue-tools', 'python-packages');
